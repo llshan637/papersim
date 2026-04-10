@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Environment
+.env
+.venv/
+venv/
+
+# OS
+.DS_Store
+
+# Output artifacts
+output_dir/
+*.png
+*.npz
+
+# IDE
+.idea/
+.vscode/
+*.swp
