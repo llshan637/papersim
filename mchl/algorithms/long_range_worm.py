@@ -115,7 +115,10 @@ def lr_worm_step(
         # MH ratio: 1/(x * w_e * n^dc) * W_z / W_w
         W_w = proposal_weight[w]
         W_z = proposal_weight[z]
-        ratio = W_z / (x * w_e * (n ** dc) * W_w)
+        if n == 0.0 and dc != 0:
+            ratio = 0.0
+        else:
+            ratio = W_z / (x * w_e * (n ** dc) * W_w)
         if ratio > 1.0:
             ratio = 1.0
 

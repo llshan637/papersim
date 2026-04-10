@@ -123,7 +123,11 @@ def worm_step(
             queue, visited, n,
         )
         # Accept with min(1, 1/(x * n^dc))
-        ratio = 1.0 / (x * (n ** dc))
+        if n == 0.0 and dc != 0:
+            # n=0: 0^(-1)=inf → ratio=0 (never remove bridges)
+            ratio = 0.0
+        else:
+            ratio = 1.0 / (x * (n ** dc))
         if r2 < ratio:
             flip_edge(edge_config, degree, e, edge_sites)
             bonds_delta = -1
