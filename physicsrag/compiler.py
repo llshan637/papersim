@@ -563,7 +563,7 @@ def compile_blueprint(
             all_notes.append("Long-range sigma not specified; defaulting to 1.5")
 
         # Build loop model blueprint without LLM
-        from blueprint import CouplingParameter, ObservableSpec, ParameterSweep
+        from physicsrag.blueprint import CouplingParameter, ObservableSpec, ParameterSweep
         energy = EnergySpec(
             hamiltonian_latex=r"Z = \sum_{A \in \mathrm{Euler}(G)} x^{|A|}\, n^{c(A)}",
             hamiltonian_name="O(n) loop model partition function",

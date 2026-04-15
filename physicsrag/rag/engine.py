@@ -214,7 +214,7 @@ class PhysicsRAGEngine:
             graph = self.design(model_name)
 
         # Loop models compile deterministically — no LLM needed
-        from compiler import _collect_text
+        from physicsrag.compiler import _collect_text
         all_text = _collect_text(graph)
         loop_keywords = ["loop model", "o(n) loop", "eulerian", "worm algorithm", "fully packed loop", "fpl"]
         is_loop = any(kw in all_text for kw in loop_keywords)

@@ -670,7 +670,7 @@ class TestPipelineGateLogic(unittest.TestCase):
         pipeline.client.chat.completions.create.side_effect = side_effect
         msg = AgentMessage(sender="critic", content="test")
         gate = pipeline._evaluate_gate(PipelineStage.PLAN, [msg])
-        self.assertTrue(gate.proceed)  # safe default
+        self.assertFalse(gate.proceed)  # fail-closed on parse error
 
 
 class TestCreateAgent(unittest.TestCase):

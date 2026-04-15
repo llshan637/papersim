@@ -1,163 +1,241 @@
 # MCHL-Worm
 
-A worm Monte Carlo framework for the O(n) loop model on honeycomb lattices, implementing the algorithms from Liu, Deng, and Garoni (*Nucl. Phys. B* **846**, 283--315, 2011), extended to support long-range interactions with power-law decay J(r) ~ 1/r^{2+sigma}.
-
-All performance-critical kernels are JIT-compiled with Numba and use a custom SplitMix64 PRNG for reproducibility and speed.
+An agent-driven computational physics framework that combines a multi-agent research pipeline with a high-performance Monte Carlo simulation engine. Given a physics hypothesis, the framework retrieves literature, designs simulations, generates code, validates results against known benchmarks, and iterates until convergence — with minimal human intervention.
 
 ---
 
-## Physics Background
+## How It Works
 
-### O(n) Loop Model
+```
+User hypothesis
+      │
+      ▼
+┌─────────────────────────────────────────────────────────┐
+│  TASTE EVALUATION                                       │
+│  Score novelty / tractability / impact before committing │
+│  compute. Low-scoring hypotheses are flagged early.     │
+└────────────────────────┬────────────────────────────────┘
+                         │ pursue
+                         ▼
+┌─────────────────────────────────────────────────────────┐
+│  RETRIEVE → PLAN → GENERATE → VALIDATE ←→ ITERATE      │
+│                                                         │
+│  8 specialized agents collaborate via function calling:  │
+│  researcher, critic, coder, reviewer, verifier,         │
+│  recorder, cpp-transpiler, cpp-tester                   │
+│                                                         │
+│  Each stage has a structured gate that decides whether   │
+│  to proceed, redirect, or halt.                         │
+└────────────────────────┬────────────────────────────────┘
+                         │
+                         ▼
+              Validated simulation results
+              with error bars and benchmarks
+```
 
-The O(n) loop model on a graph G defines a partition function over Eulerian subgraphs (every vertex has even degree):
+---
 
-    Z = Sum_{A in Euler(G)} n^{c(A)} * x^{|A|}
+## Agent Architecture
 
-where c(A) is the number of connected components (loops) in A, |A| is the number of occupied edges, n >= 0 is the loop fugacity, and x > 0 is the bond weight. This model interpolates between percolation (n=1), the Ising model (n=1, specific x), the XY model (n=2), and self-avoiding walks (n -> 0).
+### 8 Specialized Roles
 
-### Worm Algorithm
+| Role | Responsibility | Key Tools |
+|---|---|---|
+| **researcher** | Literature search, Hamiltonian analysis, universality classes | `rag_query`, `web_search`, `find_skill` |
+| **critic** | Adversarial physics review — symmetry, order parameters, boundary conditions | `symbol_registry`, `rag_query` |
+| **coder** | Simulation code, exact enumeration, visualization, code patching | `python_exec`, `compile_blueprint`, `generate_code` |
+| **reviewer** | Detailed balance audit, indexing errors, benchmark comparison | `code_reader`, `data_reader`, `rag_query` |
+| **verifier** | Run simulations, check convergence, compare against exact results | `run_ising`, `run_worm`, `run_clock` |
+| **recorder** | Symbol registry, convention tracking, decision history | `symbol_registry` |
+| **cpp-transpiler** | Python to C++17 transpilation for HPC | `code_reader`, `file_write` |
+| **cpp-tester** | Bitwise reproducibility, AddressSanitizer, performance benchmarking | `code_reader`, `python_exec` |
 
-The worm algorithm extends the configuration space by introducing two defect vertices u and v that are allowed to have odd degree. A single worm step:
+Each agent uses OpenAI function calling to invoke real tools — not simulated actions. The coder runs actual Python, the verifier executes real Monte Carlo simulations, and the researcher queries a real document vectorstore.
 
-1. Pick an active defect w from {u, v} uniformly at random.
-2. Pick a neighbor z of w uniformly at random.
-3. Let e = edge(w, z).
-4. If e is occupied: propose removal with acceptance min(1, 1/(x * n^{Delta_c})).
-5. If e is vacant: propose addition with acceptance min(1, x * n^{Delta_c}).
-6. On acceptance, move the defect w to z.
+### Honesty Enforcement
 
-Here Delta_c is the change in cyclomatic number: -1 if removing a bridge, +1 if adding an edge that creates a cycle, 0 otherwise. When n=1, the loop fugacity drops out entirely and acceptance depends only on x.
+Agents are explicitly required to:
+- State which checks they actually performed vs. skipped
+- Report measured values alongside expected values with deviation in sigma
+- Say "UNCERTAIN" or "NOT PERFORMED" rather than fabricate verification
+- Not adjust assessments to match expected results
 
-Measurements are taken whenever the defects recombine (u = v), restoring an Eulerian configuration. The number of worm steps between successive Eulerian returns is the "return time".
+### Cross-Verification
 
-### Fully-Packed Loop (FPL) Limit
+An optional second LLM independently audits verifier conclusions against raw simulation data, catching cases where the primary verifier confabulates agreement with benchmarks.
 
-As x -> infinity, every edge becomes occupied and the model converges to fully-packed loops. On the honeycomb lattice (coordination 3), every site has degree 3 in the full edge set, so FPL configurations have degree either 2 or 0 at each site -- in practice, bond density approaches 2/3. The acceptance ratio vanishes as 1/x in this limit, and the algorithm must work harder to explore configuration space.
+---
 
-### Long-Range Extension
+## Pipeline Stages
 
-For long-range interactions, bonds are added between all site pairs (i, j) with coupling:
+### 1. TASTE — Hypothesis Scoring
 
-    J(r) = 1 / r^{d + sigma}
+Before committing compute, the pipeline scores the hypothesis on:
+- **Novelty** (0.0-1.0): Is this question already well-answered?
+- **Tractability** (0.0-1.0): Can we simulate this with available tools?
+- **Impact** (0.0-1.0): Would results advance understanding?
 
-where d is the spatial dimension and sigma > 0 controls the decay rate. On the periodic torus, distances use the minimum-image convention.
+Uses RAG retrieval and skill registry lookup to ground the assessment. Low-scoring hypotheses get an "abandon" recommendation with suggestions for reformulation.
 
-A hard constraint enforces non-intersecting loops: every site may have degree at most 2 in the occupied edge set. The worm algorithm is adapted with:
+### 2. RETRIEVE — Knowledge Gathering
 
-- **Walker's alias method** for O(1) weighted neighbor sampling proportional to J(r).
-- **Metropolis-Hastings correction** for the non-uniform proposal distribution: the acceptance ratio includes factors W_w / W_z (total proposal weights at the two endpoints).
-- **Degree constraint**: proposals that would raise any site's degree above 2 are rejected outright.
+Researcher agent uses function calling to:
+- Search the document vectorstore (RAG) for relevant papers and textbooks
+- Query the skill registry for matching simulation components
+- Run web searches for reference implementations and known results
 
-### Critical Curves and Phase Transitions
+### 3. PLAN — Simulation Design
 
-The O(n) loop model exhibits rich phase structure. On the honeycomb lattice, exact critical curves are known for 0 <= n <= 2:
+The compiler builds a `SimulationBlueprint` (intermediate representation). Researcher designs the simulation plan — algorithm choice, system sizes, parameter sweep, observables. Critic reviews for physics errors. Gate can redirect back to RETRIEVE.
 
-    x_c(n) = 1 / sqrt(2 + sqrt(2 - n))
+### 4. GENERATE — Code Production
 
-The model undergoes a second-order phase transition at x_c, with the dense phase for x > x_c and the dilute phase for x < x_c. Long-range interactions with sigma < sigma* can alter the universality class, making the interplay between sigma and n a subject of active research.
+Three-tier code generation, from most reliable to most flexible:
+
+1. **Template codegen** — deterministic assembly of tested mchl components (Ising, Potts, XY, Clock, Worm). No LLM involved; composes verified kernels.
+2. **Compiler pipeline** — knowledge graph to blueprint to code via structured LLM calls.
+3. **LLM fallback** — coder agent writes from scratch when no template exists.
+
+Reviewer audits the generated code for detailed balance, sign errors, and numerical stability.
+
+### 5. VALIDATE and ITERATE — Execution Loop
+
+Verifier runs real simulations via mchl and compares against known benchmarks:
+- Ising 2D: T_c = 2/ln(1+sqrt(2)) = 2.2691853...
+- FPL honeycomb: bond density = 2/3 exactly
+- O(n=1) critical: X_loop = 5/8
+
+On failure, verifier produces a specific diagnosis (e.g., "Binder cumulant U4 = 0.45 at T=2.27, expected ~0.61 — check sign of dE"). Coder patches the code and loops back to VALIDATE, up to `max_iterations` times.
+
+### Gate Safety
+
+Gates are **fail-closed**: if the LLM returns malformed JSON that cannot be parsed, the gate blocks rather than silently proceeding. This prevents bad physics from flowing downstream when the gate evaluator misbehaves. Raw LLM output is logged for debugging.
+
+Similarly, when an agent produces malformed tool call arguments, the error is propagated back to the agent as a tool response so it can retry with correct formatting, rather than silently executing with empty arguments.
+
+---
+
+## Simulation Engine (mchl)
+
+The simulation engine provides the concrete physics that the agents orchestrate. All performance-critical kernels are JIT-compiled with Numba.
+
+### Supported Models
+
+| Model | Algorithm | Key Observable |
+|---|---|---|
+| Ising | Metropolis, Wolff cluster | Magnetization, Binder cumulant, specific heat |
+| Potts (q-state) | Metropolis | Magnetization, energy |
+| Clock (q-state) | Metropolis | Vector magnetization (cos/sin decomposition) |
+| XY (continuous) | Metropolis | Vector magnetization |
+| O(n) loop | Worm MC (short-range) | Bond density, loop count, return time |
+| O(n) loop | Worm MC (long-range) | Bond density with power-law couplings |
+
+### Lattice Library
+
+- **Square** (coordination 4, bipartite)
+- **Triangular** (coordination 6, non-bipartite, requires even L)
+- **Honeycomb** (coordination 3, bipartite, brick-wall PBC)
+- **Long-range augmentation** — adds power-law bonds J(r) ~ 1/r^{2+sigma} to any base lattice, with Walker's alias tables for O(1) weighted sampling
+
+### Skill Registry
+
+The skill registry bridges agent reasoning and concrete simulation components. Each registered model maps to:
+- Lattice builders and algorithms (module paths)
+- Observable functions
+- Known benchmarks for validation
+- Default parameters
+
+```python
+from mchl.skills import find_skill
+
+skill = find_skill("6-state clock model on square lattice")
+# Returns: name="clock", algorithms=["clock_sweep"],
+#          benchmarks={"square_q6_T_BKT1": "0.701", ...}
+```
+
+### Key Technical Choices
+
+- **SplitMix64 PRNG** compiled via Numba — avoids pair correlations of simple xorshift, full 2^64 period
+- **Walker's alias method** for O(1) weighted neighbor sampling in long-range worm
+- **Flat-array data layout** (`LatticeData` dataclass) — no Python objects in inner loops
+- **Pre-allocated workspace arrays** for BFS/bridge detection — zero allocation in hot paths
+- **ProcessPoolExecutor** for embarrassingly parallel sampling
+
+---
+
+## Integration Stack
+
+```
+Documents (PDF/text)
+        │
+        ▼
+RAG vectorstore ──────┐
+Web search (DDG) ─────┤→ Agents (function calling) → Compiler / Blueprint
+Skill registry ───────┘                                      │
+                                                    ┌────────┴────────┐
+                                                    │                 │
+                                              Template          LLM fallback
+                                              codegen           (coder agent)
+                                                    │                 │
+                                                    └────────┬────────┘
+                                                             │
+                                                      mchl simulation
+                                                             │
+                                                      Benchmarked results
+```
 
 ---
 
 ## Project Structure
 
 ```
-mchl/                              Simulation engine (Numba JIT)
-  lattice/
-    base.py                          LatticeData dataclass (flat arrays for Numba)
-    honeycomb.py                     Honeycomb lattice builder (brick-wall, PBC)
-    square.py                        Square lattice builder
-    triangular.py                    Triangular lattice builder
-    long_range.py                    Long-range bond augmentation + Walker alias tables
-    topology.py                      Graph utilities: BFS connectivity, bridge detection
-  algorithms/
-    simple_worm.py                   Algorithm 1: worm MC for finite x (short-range)
-    long_range_worm.py               Long-range worm with alias sampling + degree cap
-    metropolis.py                    Metropolis sweeps: Ising, Potts, XY
-    wolff.py                         Wolff cluster algorithm for Ising
-  simulation/
-    state.py                         Worm state arrays: edge_config, degree, defects
-  observables/
-    spin_obs.py                      Magnetization, Binder cumulant, susceptibility
-  skills.py                          Skill registry: model → lattice + algorithm + benchmarks
-
-physicsrag/                        RAG-powered multi-agent research pipeline
+physicsrag/                        Agent intelligence layer
   agents/
     base.py                          Agent class, AgentRole enum, AgentContext
-    roles.py                         8 role definitions with system prompts
-    pipeline.py                      5-stage pipeline with structured gates
-    tools.py                         AgentToolkit: bridges agents to real systems
+    roles.py                         8 role definitions with system prompts + honesty clauses
+    pipeline.py                      5-stage pipeline with structured gates + taste evaluation
+    tools.py                         AgentToolkit: bridges agents to mchl and external systems
     registry.py                      Symbol registry + decision tracking
   rag/
     engine.py                        PhysicsRAGEngine: retrieve + design + codegen
     store.py                         SimpleVectorStore (OpenAI embeddings)
     config.py                        Prompt templates and retrieval config
     chunker.py                       Document chunking and section splitting
-  codegen_templates.py               Template-based code generation (ising, potts, xy, worm)
-  extract.py                         PDF/text extraction pipeline
+  codegen_templates.py               Template-based code generation (ising, potts, xy, clock, worm)
   compiler.py                        Knowledge graph → SimulationBlueprint → code
-  blueprint.py                       SimulationBlueprint IR schema
+  blueprint.py                       SimulationBlueprint intermediate representation
+  extract.py                         PDF/text extraction pipeline
 
-scripts/                           Production scripts
-tests/                             389 tests (pytest)
+mchl/                              Simulation engine (Numba JIT)
+  lattice/
+    base.py                          LatticeData dataclass (flat arrays for Numba)
+    honeycomb.py                     Honeycomb lattice (brick-wall, PBC)
+    square.py                        Square lattice
+    triangular.py                    Triangular lattice
+    long_range.py                    Long-range bond augmentation + Walker alias tables
+    topology.py                      BFS connectivity, bridge detection (Numba JIT)
+  algorithms/
+    simple_worm.py                   Worm MC for finite x (short-range honeycomb)
+    long_range_worm.py               Long-range worm with alias sampling + degree constraint
+    metropolis.py                    Metropolis sweeps: Ising, Potts, Clock, XY
+    wolff.py                         Wolff cluster algorithm for Ising
+  simulation/
+    state.py                         Worm state: edge_config, degree, defects
+  observables/
+    spin_obs.py                      Magnetization, Binder cumulant, susceptibility, specific heat
+  analysis/
+    error.py                         Binning, jackknife, bootstrap, autocorrelation
+  skills.py                          Skill registry: model → components + benchmarks
+
+tests/                             405+ tests (pytest)
+scripts/                           Production simulation scripts
 ```
 
 ---
 
-## PhysicsRAG: Multi-Agent Research Pipeline
+## Usage
 
-PhysicsRAG is a document-grounded system that uses RAG retrieval and a multi-agent pipeline to design, generate, validate, and iterate Monte Carlo simulations for novel physics models.
-
-### Agents (8 roles)
-
-| Role | Purpose | Tools |
-|---|---|---|
-| **researcher** | Physics domain expert — literature search, Hamiltonian analysis, synthesis | `rag_query`, `web_search`, `find_skill` |
-| **critic** | Adversarial reviewer — finds flaws in physics reasoning (no code editing) | `symbol_registry`, `rag_query` |
-| **coder** | Writes and patches simulation code, visualization, exact enumeration | `python_exec`, `compile_blueprint`, `generate_code` |
-| **reviewer** | Code review — detailed balance, indexing, benchmark comparison | `code_reader`, `data_reader`, `rag_query` |
-| **verifier** | Checks simulation results against known exact values | `run_ising`, `run_worm`, `python_exec` |
-| **recorder** | Maintains symbol registry and decision history | `symbol_registry` |
-| **cpp-transpiler** | Python → C++17 transpilation for HPC | `code_reader`, `file_write` |
-| **cpp-tester** | C++ correctness testing (bitwise reproducibility, ASan) | `code_reader`, `python_exec` |
-
-Agents use OpenAI function calling to invoke real tools. Each agent has a system prompt defining its persona and access constraints.
-
-### Pipeline (5 stages)
-
-```
-RETRIEVE → PLAN → GENERATE → VALIDATE ←→ ITERATE
-                                  (loops up to max_iterations)
-```
-
-1. **RETRIEVE** — RAG document search + skill registry lookup + web search. Researcher synthesizes domain knowledge via function calling.
-
-2. **PLAN** — Compiler builds a SimulationBlueprint. Researcher designs the simulation plan (algorithm, system sizes, parameter sweep, observables). Critic reviews for physics errors. Gate can redirect to RETRIEVE.
-
-3. **GENERATE** — Three-tier code generation:
-   - *Template codegen* — deterministic assembly of tested mchl components (ising, potts, xy, worm)
-   - *Compiler pipeline* — knowledge graph → blueprint → code
-   - *LLM fallback* — coder agent writes from scratch
-   - Reviewer audits the generated code.
-
-4. **VALIDATE** — Runs real mchl simulations and the verifier compares results against known benchmarks (Tc, Binder cumulant, bond density). On failure, stores a diagnosis.
-
-5. **ITERATE** — Coder patches code based on the failure diagnosis, then loops back to VALIDATE.
-
-Gate decisions use structured JSON evaluation (`response_format={"type": "json_object"}`). Malformed JSON defaults to proceed.
-
-### Integration Stack
-
-```
-RAG vectorstore ────┐
-Web search (DDG) ───┤→ Agents (function calling) → Compiler/Blueprint
-Skill registry ─────┘                                    ↓
-                                                  Template Codegen
-                                                        ↓
-                                                  mchl simulation
-```
-
-### Usage
+### Agent Pipeline
 
 ```python
 from physicsrag.agents.pipeline import ResearchPipeline
@@ -166,8 +244,43 @@ pipeline = ResearchPipeline(
     hypothesis="2D Ising model on square lattice",
     lattice="square",
 )
+
+# Optional: score hypothesis before committing compute
+taste = pipeline.evaluate_taste()
+print(f"Novelty: {taste.novelty}, Tractability: {taste.tractability}")
+
+# Run full pipeline with validation loop
 results = pipeline.run(max_iterations=3)
 print(pipeline.summary())
+```
+
+### Direct Simulation (no agents)
+
+```python
+from mchl.lattice.honeycomb import build_honeycomb
+from mchl.simulation.state import init_state
+from mchl.algorithms.simple_worm import seed_rng, worm_sweep_with_stats
+import numpy as np
+
+L = 10
+lat = build_honeycomb(L)
+edge_config, degree, defect_u, defect_v, num_bonds = init_state(
+    lat.num_sites, lat.num_edges
+)
+queue = np.empty(lat.num_sites, dtype=np.int32)
+visited = np.empty(lat.num_sites, dtype=np.int8)
+rng_state = seed_rng(42)
+
+n, x = 1.0, 0.5
+defect_u, defect_v, num_bonds, return_time, accepted, total = \
+    worm_sweep_with_stats(
+        edge_config, degree, defect_u, defect_v,
+        lat.neighbors, lat.num_neighbors, lat.edge_of, lat.edge_sites,
+        n, x, max_steps=1_000_000,
+        queue=queue, visited=visited, rng_state=rng_state,
+    )
+
+print(f"Bond density: {num_bonds / lat.num_edges:.4f}")
 ```
 
 ---
@@ -177,168 +290,59 @@ print(pipeline.summary())
 Requires Python >= 3.10.
 
 ```bash
-# From the project root:
-pip install -e .
-
-# With development/test dependencies:
-pip install -e ".[dev]"
+pip install -e .          # core (mchl only, no LLM dependencies)
+pip install -e ".[dev]"   # with test dependencies
 ```
 
-Core dependencies: NumPy (>= 1.24), Numba (>= 0.58), SciPy (>= 1.10).
-
----
-
-## Quick Start
-
-```python
-from mchl.lattice.honeycomb import build_honeycomb
-from mchl.simulation.state import init_state
-from mchl.algorithms.simple_worm import seed_rng, worm_sweep_with_stats
-import numpy as np
-
-# 1. Build a honeycomb lattice of linear size L=10
-L = 10
-lat = build_honeycomb(L)
-lat.validate()
-
-# 2. Initialize empty worm state
-edge_config, degree, defect_u, defect_v, num_bonds = init_state(
-    lat.num_sites, lat.num_edges
-)
-
-# 3. Allocate workspace arrays for BFS
-queue = np.empty(lat.num_sites, dtype=np.int32)
-visited = np.empty(lat.num_sites, dtype=np.int8)
-
-# 4. Seed the RNG and run one worm sweep
-rng_state = seed_rng(42)
-n, x = 1.0, 0.5   # O(1) model, bond weight 0.5
-
-defect_u, defect_v, num_bonds, return_time, accepted, total = \
-    worm_sweep_with_stats(
-        edge_config, degree, defect_u, defect_v,
-        lat.neighbors, lat.num_neighbors, lat.edge_of, lat.edge_sites,
-        n, x,
-        max_steps=1_000_000,
-        queue=queue, visited=visited,
-        rng_state=rng_state,
-    )
-
-bond_density = num_bonds / lat.num_edges
-print(f"Bond density: {bond_density:.4f}, Return time: {return_time}")
-```
-
-For long-range simulations, augment the base lattice and use the long-range worm:
-
-```python
-from mchl.lattice.long_range import build_long_range_lattice, build_alias_tables
-from mchl.algorithms.long_range_worm import lr_worm_sweep_until_eulerian
-
-# Build long-range lattice with sigma=1.0
-lr_lat = build_long_range_lattice(lat, sigma=1.0)
-alias_prob, alias_idx, proposal_weight = build_alias_tables(lr_lat)
-
-# Run long-range worm sweep (degree capped at 2 for non-intersecting loops)
-# ... (see long_range_worm.py for full API)
-```
-
----
-
-## Key Algorithms
-
-### Algorithm 1: Simple Worm (finite x)
-
-Implemented in `mchl/algorithms/simple_worm.py`. Each sweep runs worm steps until the defects recombine into an Eulerian configuration. Cyclomatic number changes are detected via BFS-based bridge testing. Key functions:
-
-- `worm_step()` -- single Metropolis step (propose, accept/reject, move defect)
-- `worm_sweep_until_eulerian()` -- run steps until u = v, return bond count and return time
-- `worm_sweep_with_stats()` -- like above, also tracking acceptance rate
-- `collect_samples()` -- batch collection of Eulerian samples with output arrays
-
-### Algorithm 2: FPL Worm (x -> infinity)
-
-The simple worm at large x effectively becomes the FPL worm: every addition is accepted (ratio = x >> 1), while removals are accepted with probability 1/x. Bond density converges to 2/3 on the honeycomb lattice.
-
-### Long-Range Worm with Walker's Alias Method
-
-Implemented in `mchl/algorithms/long_range_worm.py`. For lattices with variable-weight bonds:
-
-- **Walker's alias tables** (built in `mchl/lattice/long_range.py`) enable O(1) weighted sampling of neighbors, avoiding the O(k) linear scan that would be needed for sites with hundreds of long-range neighbors.
-- The acceptance ratio is modified to account for non-uniform proposal weights, with factors W_w/W_z correcting the Metropolis-Hastings balance.
-- A hard degree cap (default 2) enforces non-intersecting loops.
-
-### PRNG: SplitMix64
-
-All randomness uses a SplitMix64 generator (`seed_rng`, internal `_splitmix_next`) compiled with Numba. This avoids the pair correlations that plague simple xorshift generators and provides 64-bit state with full-period 2^64.
+Core: NumPy (>= 1.24), Numba (>= 0.58), SciPy (>= 1.10).
+Agent layer additionally requires: openai, chromadb.
 
 ---
 
 ## Running Tests
 
 ```bash
-# Run all tests
 pytest tests/ -v
-
-# Run a specific test file
-pytest tests/test_simple_worm.py -v
-
-# Parallel execution (requires pytest-xdist)
-pytest tests/ -v -n auto
+pytest tests/ -v -n auto   # parallel (requires pytest-xdist)
 ```
 
 ---
 
-## Running Simulations
+## Physics Background
 
-The main production script benchmarks loop observables and the FPL limit:
+### O(n) Loop Model
 
-```bash
-python scripts/test_loop_and_fpl.py
-```
+The O(n) loop model on a graph G defines a partition function over Eulerian subgraphs:
 
-This script:
-- Builds an L=10 honeycomb lattice
-- Sweeps over a range of bond weights x
-- Collects 30,000 Eulerian samples per x value (after 5,000 thermalization sweeps)
-- Runs in parallel across 14 worker processes
-- Measures bond density, acceptance ratio, and return time as functions of x
+    Z = Sum_{A in Euler(G)} n^{c(A)} * x^{|A|}
 
----
+where c(A) counts loops, |A| counts occupied edges, n is the loop fugacity, and x is the bond weight. This model interpolates between percolation (n=1), the Ising model, the XY model (n=2), and self-avoiding walks (n->0).
 
-## Results
+### Worm Algorithm
 
-Simulation output includes:
+The worm algorithm introduces two defect vertices that are allowed to have odd degree. Measurements are taken at Eulerian returns (u=v). Acceptance ratios preserve the measure pi(A) proportional to x^|A| * n^{c(A)}.
 
-- **CSV files** with per-x-value statistics (bond density, acceptance ratio, return time)
-- **NPZ archives** with raw sample arrays for further analysis
-- **PNG plots** showing:
-  - Bond density vs. x (should approach 2/3 at large x for FPL on honeycomb)
-  - Acceptance ratio vs. x (should decay as ~1/x in the FPL limit)
-  - Return time scaling
+### Long-Range Extension
 
-Key physics validations:
-- Bond density converges to 2/3 at x -> infinity (FPL on coordination-3 lattice)
-- Acceptance ratio scales as 1/x in the large-x regime
-- At the exact critical point x_c(n=1) = 1/sqrt(2 + 1) ~ 0.577, observables match known analytic results
+For interactions J(r) ~ 1/r^{2+sigma}, Walker's alias tables enable O(1) weighted neighbor sampling. The Metropolis-Hastings ratio is corrected for non-uniform proposal weights.
 
----
+### Critical Benchmarks
 
-## Technical Stack
-
-- **Python 3.10+** with NumPy, SciPy
-- **Numba JIT** (`@njit(cache=True)`) for all hot-path kernels -- lattice topology, worm steps, RNG
-- **SplitMix64 PRNG** compiled to native code via Numba, avoiding Python-level random calls
-- **Walker's alias method** for O(1) weighted sampling in the long-range worm
-- **ProcessPoolExecutor** for embarrassingly parallel sampling across parameter values
-- **Flat-array data layout** (`LatticeData` dataclass) designed for Numba compatibility -- no Python objects in inner loops
+| Model | Result | Value |
+|---|---|---|
+| Ising 2D square | T_c | 2/ln(1+sqrt(2)) = 2.2691853... |
+| O(n=1) honeycomb critical | x_c | 1/sqrt(2+sqrt(2-n)) |
+| FPL honeycomb | bond density | 2/3 exactly |
+| O(n=1) critical | X_loop | 5/8 |
+| Clock q=6 | T_BKT (lower) | 0.701 |
 
 ---
 
 ## References
 
-1. Y. Liu, Y. Deng, and T. M. Garoni, "Worm Monte Carlo study of the honeycomb-lattice loop model," *Nucl. Phys. B* **846**, 283--315 (2011). [doi:10.1016/j.nuclphysb.2011.01.003](https://doi.org/10.1016/j.nuclphysb.2011.01.003)
+1. Y. Liu, Y. Deng, and T. M. Garoni, "Worm Monte Carlo study of the honeycomb-lattice loop model," *Nucl. Phys. B* **846**, 283--315 (2011).
 
-2. H. Fan, Y. Deng, et al., "Long-range O(n) loop models," *arXiv* preprints on critical behavior of loop models with power-law interactions.
+2. H. Fan, Y. Deng, et al., "Long-range O(n) loop models," arXiv preprints on critical behavior with power-law interactions.
 
 3. A. J. Walker, "An efficient method for generating discrete random variables with general distributions," *ACM Trans. Math. Software* **3**, 253--256 (1977).
 

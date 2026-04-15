@@ -233,9 +233,11 @@ class ResearchPipeline:
             issues = raw.get("issues", [])
             if issues:
                 reason = f"{reason} Issues: {'; '.join(issues)}"
-        except (json.JSONDecodeError, AttributeError, KeyError):
-            proceed = True
-            reason = "Gate evaluation failed to parse — defaulting to proceed"
+        except (json.JSONDecodeError, AttributeError, KeyError) as e:
+            proceed = False
+            raw_content = getattr(response.choices[0].message, "content", "") if "response" in dir() else ""
+            reason = f"Gate evaluation failed to parse (blocking by default): {e}"
+            self._log(f"  [gate] Parse failure — raw LLM output: {raw_content[:300]}")
 
         return GateDecision(
             proceed=proceed,
@@ -874,7 +876,7 @@ class ResearchPipeline:
                 return self.results
 
         # ── Validation loop: VALIDATE ←→ ITERATE ──
-        for attempt in range(max_iterations + 1):
+        for attempt in range(max_iterations):
             val_result = self.run_stage(PipelineStage.VALIDATE)
             self._log(f"\n  Gate [4_validate]: "
                       f"{'PASS' if val_result.gate.proceed else 'FAIL'}"
@@ -883,7 +885,7 @@ class ResearchPipeline:
             if val_result.gate.proceed:
                 break  # Validation passed
 
-            if attempt < max_iterations:
+            if attempt < max_iterations - 1:
                 self._log(f"\n  >>> ITERATE (attempt {attempt + 1}/{max_iterations})")
                 iter_result = self.run_stage(PipelineStage.ITERATE)
                 self._log(f"  [{iter_result.stage.value}] "

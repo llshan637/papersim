@@ -161,8 +161,20 @@ class Agent:
             for tc in msg.tool_calls:
                 try:
                     args = json.loads(tc.function.arguments)
-                except json.JSONDecodeError:
-                    args = {}
+                except json.JSONDecodeError as e:
+                    args = None
+                    error_msg = f"Failed to parse arguments for {tc.function.name}: {e}"
+                    tool_calls_log.append({
+                        "tool": tc.function.name,
+                        "args": {},
+                        "result_preview": error_msg,
+                    })
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "content": error_msg,
+                    })
+                    continue
 
                 result = self.call_tool(tc.function.name, args)
                 tool_calls_log.append({

@@ -20,7 +20,7 @@ LLM_MODEL = "gpt-4o"
 LLM_TEMPERATURE = 0.1
 
 # Compiler (graph → blueprint) — stronger model for physics reasoning
-COMPILER_MODEL = os.environ.get("COMPILER_MODEL", "o3")
+COMPILER_MODEL = os.environ.get("COMPILER_MODEL", "gpt-4o")
 COMPILER_TEMPERATURE = float(os.environ.get("COMPILER_TEMPERATURE", "1.0"))
 
 # Retrieval

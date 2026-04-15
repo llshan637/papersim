@@ -189,7 +189,7 @@ register_skill(ModelSkill(
         "mchl.algorithms.long_range_worm:lr_worm_sweep_until_eulerian",
     ],
     observables=[
-        # Loop observables from mchl.observables.loop_obs (to be implemented)
+        "mchl.observables.spin_obs:specific_heat",
     ],
     analysis=[
         "mchl.analysis.error:binning_analysis",
