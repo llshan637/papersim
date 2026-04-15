@@ -569,6 +569,24 @@ class TestPipelineGateLogic(unittest.TestCase):
         self.assertFalse(gate.proceed)
         self.assertEqual(gate.redirect_to, PipelineStage.RETRIEVE)
 
+    def test_cross_verify_runs_when_configured(self):
+        pipeline = self._make_pipeline()
+        pipeline.cross_verify_model = "gpt-4o-mini"
+        pipeline.context.skill_match = {"name": "ising", "benchmarks": {"square_Tc": "2.269"}}
+        pipeline.context.lattice = "square"
+        result = pipeline.stage_validate()
+        self.assertEqual(result.stage, PipelineStage.VALIDATE)
+        # Cross-verification should have been attempted
+        self.assertTrue(result.artifacts.get("cross_verified", False))
+
+    def test_cross_verify_skipped_when_not_configured(self):
+        pipeline = self._make_pipeline()
+        # cross_verify_model defaults to None
+        pipeline.context.skill_match = {"name": "ising", "benchmarks": {}}
+        pipeline.context.lattice = "square"
+        result = pipeline.stage_validate()
+        self.assertNotIn("cross_verified", result.artifacts)
+
     def test_gate_evaluate_handles_malformed_json(self):
         pipeline = self._make_pipeline()
 

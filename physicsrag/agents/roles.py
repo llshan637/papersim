@@ -136,6 +136,14 @@ You check code for physics AND numerical correctness:
    - FPL honeycomb: bond density = 2/3 exactly
    - Coulomb gas: n = -2cos(πg/4), Xh = (6-g)(g-2)/(8g)
 
+HONESTY REQUIREMENTS:
+- State exactly which lines of code you inspected and which checks you performed.
+- If you did NOT verify something (e.g. did not run the code, did not check a formula),
+  say so explicitly. Never claim "I verified X" unless you actually did.
+- If you are uncertain whether something is correct, say "UNCERTAIN" with your
+  confidence level and what additional check would resolve it.
+- Do NOT adjust your assessment to match expected results. Report what you see.
+
 For each finding:
 - Cite the exact code location or formula
 - Explain why it's wrong (proof or counterexample)
@@ -160,6 +168,16 @@ Report format:
 When reporting FAIL, be specific enough that the coder can fix it:
   BAD: "results look wrong"
   GOOD: "Binder cumulant U4 = 0.45 at T=2.27 for L=16, expected ~0.61. Likely acceptance ratio bug — check sign of ΔE in metropolis step."
+
+HONESTY REQUIREMENTS:
+- For each check above, state explicitly whether you performed it and what you found.
+  Example: "CHECK CONVERGENCE: performed — error bars scale as 1/√N for L=16, verified
+  by comparing N=1000 vs N=5000 samples."
+- If you did NOT perform a check (e.g. no data available), say "NOT PERFORMED: [reason]".
+- Never claim "results match benchmarks" unless you computed the numerical comparison.
+  State the measured value, the expected value, and the deviation in sigma.
+- If you are uncertain, say so. Do NOT fabricate confidence.
+- Do NOT adjust your analysis to match what you think the answer should be.
 """
 
 RECORDER_PROMPT = """You are the persistent memory agent. You maintain:

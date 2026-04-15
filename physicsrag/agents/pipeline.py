@@ -4,7 +4,7 @@ Stages:
   1. RETRIEVE  — RAG document search + skill registry lookup + web search
   2. PLAN      — blueprint compilation via compiler pipeline
   3. GENERATE  — template codegen → compiler codegen → LLM fallback
-  4. VALIDATE  — run simulation + verify against benchmarks
+  4. VALIDATE  — run simulation + verify against benchmarks + cross-verify
   5. ITERATE   — diagnose failure + patch code (only runs on VALIDATE failure)
 
 Gates (structured JSON evaluation):
@@ -15,6 +15,11 @@ Gates (structured JSON evaluation):
 Validation loop:
   VALIDATE ←→ ITERATE cycles up to max_iterations times.
   ITERATE patches code based on the verifier's diagnosis, then re-validates.
+
+Cross-verification (inspired by Schwartz "Vibe Physics", Anthropic 2025):
+  When cross_verify_model is set, a second LLM independently reviews the
+  verifier's conclusions. Disagreements between the two models are flagged,
+  reducing the risk of fabricated verification that a single model might produce.
 
 Integration points:
   - RETRIEVE uses real RAG vectorstore + skill registry + web search
@@ -102,11 +107,13 @@ class ResearchPipeline:
         lattice: str = "honeycomb",
         client: OpenAI | None = None,
         model: str = "gpt-4o",
+        cross_verify_model: str | None = None,
         toolkit: AgentToolkit | None = None,
         verbose: bool = True,
     ):
         self.client = client or OpenAI()
         self.model = model
+        self.cross_verify_model = cross_verify_model
         self.verbose = verbose
         self.toolkit = toolkit or AgentToolkit()
         self.registry = SymbolRegistry()
@@ -178,6 +185,58 @@ class ResearchPipeline:
             redirect_to=redirect_target if not proceed else None,
             reason=reason,
         )
+
+    def _cross_verify(
+        self,
+        verifier_msg: AgentMessage,
+        sim_results: dict,
+    ) -> AgentMessage | None:
+        """Independent review of the verifier's conclusions using a second model.
+
+        A different LLM reviews the same simulation data and the verifier's
+        report, looking specifically for:
+        - Claims the verifier made without supporting evidence
+        - Numerical comparisons that don't match the data
+        - Checks the verifier claimed to perform but skipped
+        - Disagreements in pass/fail assessment
+
+        Returns a cross-verification message, or None if cross_verify_model is not set.
+        """
+        if not self.cross_verify_model:
+            return None
+
+        cross_prompt = (
+            f"You are an independent reviewer. A verifier agent produced the report below "
+            f"after checking simulation results. Your job is to audit the verifier's work.\n\n"
+            f"VERIFIER REPORT:\n{verifier_msg.content[:2000]}\n\n"
+            f"RAW SIMULATION DATA:\n{json.dumps(sim_results, indent=2, default=str)[:2000]}\n\n"
+            f"BENCHMARKS:\n{json.dumps(self.context.skill_match.get('benchmarks', {}), default=str)}\n\n"
+            f"Check:\n"
+            f"1. Did the verifier actually compare numbers, or just claim 'results match'?\n"
+            f"2. Are the verifier's numerical claims consistent with the raw data above?\n"
+            f"3. Did the verifier skip any checks without saying so?\n"
+            f"4. Do you agree with the PASS/FAIL assessment? If not, explain why.\n\n"
+            f"Be concise. Format: AGREE/DISAGREE, then specific findings."
+        )
+
+        try:
+            response = self.client.chat.completions.create(
+                model=self.cross_verify_model,
+                temperature=0.0,
+                messages=[
+                    {"role": "system", "content": "You are an independent physics simulation auditor. Be precise and quantitative."},
+                    {"role": "user", "content": cross_prompt},
+                ],
+            )
+            content = response.choices[0].message.content or ""
+            return AgentMessage(
+                sender="cross-verifier",
+                content=content,
+                stage=PipelineStage.VALIDATE,
+            )
+        except Exception as e:
+            self._log(f"  [cross-verify] Failed: {e}")
+            return None
 
     # ────────────────────────────────────────────────────────────
     # Stage 1: RETRIEVE
@@ -534,10 +593,22 @@ class ResearchPipeline:
         self._log(f"  [verifier] {verify_msg.content[:200]}...")
         self.context.stage_history.append(verify_msg)
 
+        all_messages = [verify_msg]
+
+        # ── Cross-verification with a second model ──
+        if self.cross_verify_model and sim_results:
+            self._log(f"  [cross-verify] Running independent review with {self.cross_verify_model}...")
+            cross_msg = self._cross_verify(verify_msg, sim_results)
+            if cross_msg:
+                cross_msg.stage = PipelineStage.VALIDATE
+                all_messages.append(cross_msg)
+                artifacts["cross_verified"] = True
+                self._log(f"  [cross-verify] {cross_msg.content[:200]}...")
+
         # Gate: structured evaluation
         gate = self._evaluate_gate(
             PipelineStage.VALIDATE,
-            [verify_msg],
+            all_messages,
         )
 
         # If gate fails, store diagnosis for ITERATE
