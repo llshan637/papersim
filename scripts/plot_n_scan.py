@@ -160,7 +160,7 @@ def main():
     _numba_warmup()
     print(f"done ({time.perf_counter() - t0:.1f}s)")
 
-    n_vals = [0.0, 0.5, 1.0, 1.5, 2.0]
+    n_vals = [0.5, 1.0, 1.5, 2.0]
     x_scan = [0.1, 0.3, 0.577, 0.8, 1.0, 1.5, 2.0, 3.0, 5.0, 10.0]
     L = 8
     sigma = 1.5

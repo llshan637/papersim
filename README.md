@@ -62,26 +62,112 @@ The model undergoes a second-order phase transition at x_c, with the dense phase
 ## Project Structure
 
 ```
-mchl/
+mchl/                              Simulation engine (Numba JIT)
   lattice/
-    base.py            LatticeData dataclass (flat arrays for Numba)
-    honeycomb.py        Honeycomb lattice builder (brick-wall, PBC)
-    long_range.py       Long-range bond augmentation + Walker alias tables
-    topology.py         Graph utilities: BFS connectivity, bridge detection
+    base.py                          LatticeData dataclass (flat arrays for Numba)
+    honeycomb.py                     Honeycomb lattice builder (brick-wall, PBC)
+    square.py                        Square lattice builder
+    triangular.py                    Triangular lattice builder
+    long_range.py                    Long-range bond augmentation + Walker alias tables
+    topology.py                      Graph utilities: BFS connectivity, bridge detection
   algorithms/
-    simple_worm.py      Algorithm 1: worm MC for finite x (short-range)
-    long_range_worm.py  Long-range worm with alias sampling + degree cap
+    simple_worm.py                   Algorithm 1: worm MC for finite x (short-range)
+    long_range_worm.py               Long-range worm with alias sampling + degree cap
+    metropolis.py                    Metropolis sweeps: Ising, Potts, XY
+    wolff.py                         Wolff cluster algorithm for Ising
   simulation/
-    state.py            Worm state arrays: edge_config, degree, defects
-  observables/          Observable measurement hooks (extensible)
-  analysis/             Post-processing and data analysis utilities
-scripts/
-  test_loop_and_fpl.py  Production script: loop density + FPL validation
-tests/
-  test_honeycomb.py     Lattice construction and reciprocity checks
-  test_long_range.py    Long-range bond generation and alias tables
-  test_simple_worm.py   Worm algorithm correctness and detailed balance
-  test_topology.py      BFS, bridge detection, component counting
+    state.py                         Worm state arrays: edge_config, degree, defects
+  observables/
+    spin_obs.py                      Magnetization, Binder cumulant, susceptibility
+  skills.py                          Skill registry: model → lattice + algorithm + benchmarks
+
+physicsrag/                        RAG-powered multi-agent research pipeline
+  agents/
+    base.py                          Agent class, AgentRole enum, AgentContext
+    roles.py                         8 role definitions with system prompts
+    pipeline.py                      5-stage pipeline with structured gates
+    tools.py                         AgentToolkit: bridges agents to real systems
+    registry.py                      Symbol registry + decision tracking
+  rag/
+    engine.py                        PhysicsRAGEngine: retrieve + design + codegen
+    store.py                         SimpleVectorStore (OpenAI embeddings)
+    config.py                        Prompt templates and retrieval config
+    chunker.py                       Document chunking and section splitting
+  codegen_templates.py               Template-based code generation (ising, potts, xy, worm)
+  extract.py                         PDF/text extraction pipeline
+  compiler.py                        Knowledge graph → SimulationBlueprint → code
+  blueprint.py                       SimulationBlueprint IR schema
+
+scripts/                           Production scripts
+tests/                             389 tests (pytest)
+```
+
+---
+
+## PhysicsRAG: Multi-Agent Research Pipeline
+
+PhysicsRAG is a document-grounded system that uses RAG retrieval and a multi-agent pipeline to design, generate, validate, and iterate Monte Carlo simulations for novel physics models.
+
+### Agents (8 roles)
+
+| Role | Purpose | Tools |
+|---|---|---|
+| **researcher** | Physics domain expert — literature search, Hamiltonian analysis, synthesis | `rag_query`, `web_search`, `find_skill` |
+| **critic** | Adversarial reviewer — finds flaws in physics reasoning (no code editing) | `symbol_registry`, `rag_query` |
+| **coder** | Writes and patches simulation code, visualization, exact enumeration | `python_exec`, `compile_blueprint`, `generate_code` |
+| **reviewer** | Code review — detailed balance, indexing, benchmark comparison | `code_reader`, `data_reader`, `rag_query` |
+| **verifier** | Checks simulation results against known exact values | `run_ising`, `run_worm`, `python_exec` |
+| **recorder** | Maintains symbol registry and decision history | `symbol_registry` |
+| **cpp-transpiler** | Python → C++17 transpilation for HPC | `code_reader`, `file_write` |
+| **cpp-tester** | C++ correctness testing (bitwise reproducibility, ASan) | `code_reader`, `python_exec` |
+
+Agents use OpenAI function calling to invoke real tools. Each agent has a system prompt defining its persona and access constraints.
+
+### Pipeline (5 stages)
+
+```
+RETRIEVE → PLAN → GENERATE → VALIDATE ←→ ITERATE
+                                  (loops up to max_iterations)
+```
+
+1. **RETRIEVE** — RAG document search + skill registry lookup + web search. Researcher synthesizes domain knowledge via function calling.
+
+2. **PLAN** — Compiler builds a SimulationBlueprint. Researcher designs the simulation plan (algorithm, system sizes, parameter sweep, observables). Critic reviews for physics errors. Gate can redirect to RETRIEVE.
+
+3. **GENERATE** — Three-tier code generation:
+   - *Template codegen* — deterministic assembly of tested mchl components (ising, potts, xy, worm)
+   - *Compiler pipeline* — knowledge graph → blueprint → code
+   - *LLM fallback* — coder agent writes from scratch
+   - Reviewer audits the generated code.
+
+4. **VALIDATE** — Runs real mchl simulations and the verifier compares results against known benchmarks (Tc, Binder cumulant, bond density). On failure, stores a diagnosis.
+
+5. **ITERATE** — Coder patches code based on the failure diagnosis, then loops back to VALIDATE.
+
+Gate decisions use structured JSON evaluation (`response_format={"type": "json_object"}`). Malformed JSON defaults to proceed.
+
+### Integration Stack
+
+```
+RAG vectorstore ────┐
+Web search (DDG) ───┤→ Agents (function calling) → Compiler/Blueprint
+Skill registry ─────┘                                    ↓
+                                                  Template Codegen
+                                                        ↓
+                                                  mchl simulation
+```
+
+### Usage
+
+```python
+from physicsrag.agents.pipeline import ResearchPipeline
+
+pipeline = ResearchPipeline(
+    hypothesis="2D Ising model on square lattice",
+    lattice="square",
+)
+results = pipeline.run(max_iterations=3)
+print(pipeline.summary())
 ```
 
 ---
