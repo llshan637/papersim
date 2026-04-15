@@ -10,6 +10,7 @@ from physicsrag.agents.pipeline import (
     PipelineStage,
     ResearchPipeline,
     StageResult,
+    TasteScore,
 )
 from physicsrag.agents.roles import ROLE_CONFIGS, create_agent
 from physicsrag.agents.registry import SymbolEntry, SymbolRegistry
@@ -339,6 +340,79 @@ def _mock_response(content, tool_calls=None):
     return mock_resp
 
 
+class TestTasteScore(unittest.TestCase):
+    """TasteScore evaluation before pipeline execution."""
+
+    def test_taste_score_defaults(self):
+        score = TasteScore()
+        self.assertEqual(score.novelty, 0.0)
+        self.assertEqual(score.recommendation, "")
+        self.assertEqual(score.suggestions, [])
+
+    def test_taste_pursue(self):
+        pipeline = self._make_pipeline()
+        score = pipeline.evaluate_taste()
+        self.assertIsInstance(score, TasteScore)
+        self.assertIn(score.recommendation, ["pursue", "refine", "abandon"])
+
+    def test_taste_abandon_stops_pipeline(self):
+        pipeline = self._make_pipeline()
+
+        def side_effect(**kwargs):
+            if kwargs.get("response_format"):
+                return _mock_response(json.dumps({
+                    "novelty": 0.1, "tractability": 0.1, "impact": 0.1,
+                    "recommendation": "abandon",
+                    "reasoning": "Already solved exactly.",
+                    "suggestions": [],
+                }))
+            return _mock_response("Test response.")
+
+        pipeline.client.chat.completions.create.side_effect = side_effect
+        results = pipeline.run()
+        # Pipeline should stop after taste — no stages run
+        self.assertIn("_taste", results)
+        self.assertNotIn(PipelineStage.RETRIEVE, results)
+
+    def test_taste_skip(self):
+        pipeline = self._make_pipeline()
+        results = pipeline.run(skip_taste=True)
+        # Taste should not be in results
+        self.assertNotIn("_taste", results)
+        # But pipeline should still run
+        self.assertIn(PipelineStage.RETRIEVE, results)
+
+    def test_taste_in_summary(self):
+        pipeline = self._make_pipeline()
+        pipeline.run()
+        summary = pipeline.summary()
+        self.assertIn("taste", summary.lower())
+
+    def _make_pipeline(self):
+        mock_client = MagicMock()
+
+        def default_side_effect(**kwargs):
+            if kwargs.get("response_format"):
+                return _mock_response(json.dumps({
+                    "proceed": True, "reason": "All clear",
+                    "novelty": 0.7, "tractability": 0.9, "impact": 0.6,
+                    "recommendation": "pursue",
+                    "reasoning": "Good hypothesis.",
+                    "suggestions": [],
+                }))
+            else:
+                return _mock_response("Test response -- all looks good.")
+
+        mock_client.chat.completions.create.side_effect = default_side_effect
+        toolkit = AgentToolkit()
+        return ResearchPipeline(
+            hypothesis="O(n) loop model on honeycomb",
+            client=mock_client,
+            toolkit=toolkit,
+            verbose=False,
+        )
+
+
 class TestPipelineGateLogic(unittest.TestCase):
     """Test the 5-stage pipeline with mocked LLM responses and structured gates."""
 
@@ -469,7 +543,7 @@ class TestPipelineGateLogic(unittest.TestCase):
 
     def test_full_pipeline_with_mock(self):
         pipeline = self._make_pipeline()
-        results = pipeline.run()
+        results = pipeline.run(skip_taste=True)
         # Should have at least RETRIEVE, PLAN, GENERATE, VALIDATE
         self.assertIn(PipelineStage.RETRIEVE, results)
         self.assertIn(PipelineStage.PLAN, results)
@@ -493,7 +567,7 @@ class TestPipelineGateLogic(unittest.TestCase):
                 return _mock_response("Test response.")
 
         pipeline.client.chat.completions.create.side_effect = side_effect
-        results = pipeline.run()
+        results = pipeline.run(skip_taste=True)
         # Should halt after PLAN (RETRIEVE always proceeds, PLAN gate blocks)
         self.assertIn(PipelineStage.RETRIEVE, results)
         self.assertIn(PipelineStage.PLAN, results)
@@ -525,14 +599,14 @@ class TestPipelineGateLogic(unittest.TestCase):
                 return _mock_response("Test response.")
 
         pipeline.client.chat.completions.create.side_effect = side_effect
-        results = pipeline.run(max_iterations=3)
+        results = pipeline.run(max_iterations=3, skip_taste=True)
         # Should have both VALIDATE and ITERATE
         self.assertIn(PipelineStage.VALIDATE, results)
         self.assertIn(PipelineStage.ITERATE, results)
 
     def test_pipeline_summary(self):
         pipeline = self._make_pipeline()
-        pipeline.run()
+        pipeline.run(skip_taste=True)
         summary = pipeline.summary()
         self.assertIn("Research Pipeline Summary", summary)
         self.assertIn("1_retrieve", summary)

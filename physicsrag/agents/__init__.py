@@ -19,6 +19,6 @@ Validation loop:
 """
 
 from .base import Agent, AgentMessage, AgentContext
-from .pipeline import ResearchPipeline, PipelineStage
+from .pipeline import ResearchPipeline, PipelineStage, TasteScore
 from .registry import SymbolRegistry
 from .tools import AgentToolkit

@@ -60,6 +60,24 @@ class GateDecision:
 
 
 @dataclass
+class TasteScore:
+    """Evaluation of a research hypothesis before pipeline execution.
+
+    Inspired by "AI Can Learn Scientific Taste" (arXiv:2603.14473).
+    Scores a hypothesis on three axes before committing compute:
+      - novelty: is this question already answered?
+      - tractability: can we actually simulate this?
+      - impact: would results be scientifically interesting?
+    """
+    novelty: float = 0.0       # 0-1: how novel is this study?
+    tractability: float = 0.0  # 0-1: can we simulate it with available tools?
+    impact: float = 0.0        # 0-1: would the results be scientifically useful?
+    recommendation: str = ""   # "pursue", "refine", "abandon"
+    reasoning: str = ""        # detailed explanation
+    suggestions: list[str] = field(default_factory=list)  # how to improve the hypothesis
+
+
+@dataclass
 class StageResult:
     """Output from a pipeline stage."""
     stage: PipelineStage
@@ -67,6 +85,45 @@ class StageResult:
     gate: GateDecision
     duration_sec: float = 0.0
     artifacts: dict[str, Any] = field(default_factory=dict)
+
+
+TASTE_EVAL_PROMPT = """You are a scientific taste evaluator for computational physics research.
+
+Given a research hypothesis and context (available simulation tools, existing literature),
+evaluate whether this study is worth pursuing. You are judging the QUESTION, not the execution.
+
+Score each axis from 0.0 to 1.0:
+
+1. NOVELTY (0 = textbook exercise, 1 = unexplored frontier)
+   - Is the critical behavior already known exactly?
+   - Has this specific model/lattice/parameter regime been studied?
+   - Would the results confirm known results (low) or probe unknown territory (high)?
+
+2. TRACTABILITY (0 = impossible with current tools, 1 = straightforward)
+   - Do we have the right algorithm (Metropolis, Wolff, worm)?
+   - Is the system size achievable (no sign problem, no critical slowing)?
+   - Are there known benchmarks to validate against?
+
+3. IMPACT (0 = nobody would cite this, 1 = resolves an open question)
+   - Does it test a theoretical prediction?
+   - Does it bridge two fields or extend a known result?
+   - Would the community find the results surprising or useful?
+
+Respond ONLY with a JSON object:
+{
+    "novelty": 0.0-1.0,
+    "tractability": 0.0-1.0,
+    "impact": 0.0-1.0,
+    "recommendation": "pursue" | "refine" | "abandon",
+    "reasoning": "2-3 sentence explanation",
+    "suggestions": ["list of ways to make the study more impactful"]
+}
+
+Guidelines:
+- "pursue": combined score > 1.5 AND no axis below 0.3
+- "refine": one axis is weak but fixable (e.g., change lattice, add observable)
+- "abandon": novelty < 0.2 (already solved) or tractability < 0.2 (can't do it)
+- Be honest. A study of the 2D Ising model on a square lattice has novelty ~0.1."""
 
 
 GATE_EVAL_PROMPT = """You are a pipeline gate evaluator for computational physics research.
@@ -237,6 +294,85 @@ class ResearchPipeline:
         except Exception as e:
             self._log(f"  [cross-verify] Failed: {e}")
             return None
+
+    # ────────────────────────────────────────────────────────────
+    # Taste evaluation (pre-pipeline)
+    # ────────────────────────────────────────────────────────────
+
+    def evaluate_taste(self) -> TasteScore:
+        """Score the hypothesis on novelty, tractability, and impact.
+
+        Runs before the pipeline commits compute. Uses RAG context and
+        skill registry to ground the evaluation in what we can actually do.
+
+        Returns a TasteScore. If recommendation is "abandon", the pipeline
+        will not run. If "refine", suggestions are logged.
+        """
+        self._log("\n=== TASTE EVALUATION ===")
+        t0 = time.time()
+
+        # Gather context for grounded evaluation
+        rag_context = self.toolkit.call("rag_query", {
+            "query": self.context.hypothesis,
+            "top_k": 5,
+        })
+
+        skill_match = self.toolkit.call("find_skill", {
+            "description": self.context.hypothesis,
+        })
+        skill_info = ""
+        if isinstance(skill_match, dict) and skill_match:
+            skill_info = (
+                f"Available skill: {skill_match.get('name')}\n"
+                f"Algorithms: {skill_match.get('algorithms', [])}\n"
+                f"Benchmarks: {skill_match.get('benchmarks', {})}\n"
+            )
+
+        prompt = (
+            f"Hypothesis: {self.context.hypothesis}\n"
+            f"Lattice: {self.context.lattice}\n\n"
+            f"Available simulation tools:\n{skill_info or 'No matching skill found.'}\n\n"
+            f"Related literature:\n{str(rag_context)[:1500]}\n\n"
+            f"Evaluate this research hypothesis."
+        )
+
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model,
+                temperature=0.0,
+                messages=[
+                    {"role": "system", "content": TASTE_EVAL_PROMPT},
+                    {"role": "user", "content": prompt},
+                ],
+                response_format={"type": "json_object"},
+            )
+            raw = json.loads(response.choices[0].message.content)
+            score = TasteScore(
+                novelty=float(raw.get("novelty", 0.5)),
+                tractability=float(raw.get("tractability", 0.5)),
+                impact=float(raw.get("impact", 0.5)),
+                recommendation=raw.get("recommendation", "pursue"),
+                reasoning=raw.get("reasoning", ""),
+                suggestions=raw.get("suggestions", []),
+            )
+        except (json.JSONDecodeError, AttributeError, KeyError):
+            score = TasteScore(
+                novelty=0.5, tractability=0.5, impact=0.5,
+                recommendation="pursue",
+                reasoning="Taste evaluation failed to parse — defaulting to pursue",
+            )
+
+        dt = time.time() - t0
+        self._log(f"  Novelty:      {score.novelty:.2f}")
+        self._log(f"  Tractability: {score.tractability:.2f}")
+        self._log(f"  Impact:       {score.impact:.2f}")
+        self._log(f"  → {score.recommendation.upper()}: {score.reasoning}")
+        if score.suggestions:
+            for s in score.suggestions:
+                self._log(f"    - {s}")
+        self._log(f"  ({dt:.1f}s)")
+
+        return score
 
     # ────────────────────────────────────────────────────────────
     # Stage 1: RETRIEVE
@@ -698,18 +834,32 @@ class ResearchPipeline:
         self.results[stage] = result
         return result
 
-    def run(self, max_iterations: int = 3) -> dict[PipelineStage, StageResult]:
+    def run(self, max_iterations: int = 3, skip_taste: bool = False) -> dict[PipelineStage, StageResult]:
         """Run the full pipeline with validation loop.
 
         Flow:
-          RETRIEVE → PLAN → GENERATE → VALIDATE
-                                          ↓ (if fail)
-                                       ITERATE → VALIDATE → ...
-                                       (up to max_iterations)
+          [TASTE] → RETRIEVE → PLAN → GENERATE → VALIDATE
+                                                    ↓ (if fail)
+                                                 ITERATE → VALIDATE → ...
+                                                 (up to max_iterations)
+
+        Args:
+            max_iterations: Max VALIDATE↔ITERATE cycles.
+            skip_taste: Skip taste evaluation (useful for known-good hypotheses).
         """
         self._log(f"\n{'='*60}")
         self._log(f"RESEARCH PIPELINE: {self.context.hypothesis}")
         self._log(f"{'='*60}")
+
+        # ── Taste evaluation ──
+        if not skip_taste:
+            taste = self.evaluate_taste()
+            self.results["_taste"] = taste  # store for summary()
+            if taste.recommendation == "abandon":
+                self._log(f"\n  >>> ABANDONED: {taste.reasoning}")
+                return self.results
+            if taste.recommendation == "refine":
+                self._log(f"\n  >>> PROCEEDING WITH CAUTION (refine recommended)")
 
         # ── Linear stages: RETRIEVE → PLAN → GENERATE ──
         linear_stages = [PipelineStage.RETRIEVE, PipelineStage.PLAN, PipelineStage.GENERATE]
@@ -746,7 +896,7 @@ class ResearchPipeline:
         recorder.run(
             f"Record the final state:\n"
             f"Hypothesis: {self.context.hypothesis}\n"
-            f"Stages: {[s.value for s in self.results]}\n"
+            f"Stages: {[s.value for s in self.results if isinstance(s, PipelineStage)]}\n"
             f"Outcome: {'PASS' if val_result.gate.proceed else 'FAIL'}",
             self.context,
         )
@@ -761,7 +911,21 @@ class ResearchPipeline:
     def summary(self) -> str:
         """Generate a human-readable summary of pipeline results."""
         lines = [f"Research Pipeline Summary: {self.context.hypothesis}\n"]
+
+        # Taste score
+        taste = self.results.get("_taste")
+        if isinstance(taste, TasteScore):
+            lines.append(f"  [taste] {taste.recommendation.upper()}")
+            lines.append(f"    novelty={taste.novelty:.2f}  tractability={taste.tractability:.2f}  impact={taste.impact:.2f}")
+            lines.append(f"    {taste.reasoning}")
+            if taste.suggestions:
+                for s in taste.suggestions:
+                    lines.append(f"    -> {s}")
+            lines.append("")
+
         for stage, result in self.results.items():
+            if stage == "_taste":
+                continue
             status = "PASS" if result.gate.proceed else "FAIL"
             lines.append(f"  [{stage.value}] {status} ({result.duration_sec:.1f}s)")
             if result.artifacts:
