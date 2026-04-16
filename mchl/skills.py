@@ -60,6 +60,8 @@ register_skill(ModelSkill(
         "mchl.lattice.square:build_square",
         "mchl.lattice.honeycomb:build_honeycomb",
         "mchl.lattice.triangular:build_triangular",
+        "mchl.lattice.diamond:build_diamond",
+        "mchl.lattice.pyrite:build_pyrite",
     ],
     algorithms=[
         "mchl.algorithms.metropolis:ising_sweep",
@@ -76,6 +78,9 @@ register_skill(ModelSkill(
         "mchl.analysis.error:binning_analysis",
         "mchl.analysis.error:jackknife",
         "mchl.analysis.error:autocorrelation_time",
+        "mchl.analysis.fss:crossing_point",
+        "mchl.analysis.fss:power_law_fit",
+        "mchl.analysis.fss:scaling_collapse",
     ],
     keywords=["ising", "spin-1/2", "binary spin", "z_2", "ferromagnet", "antiferromagnet"],
     benchmarks={
@@ -85,6 +90,7 @@ register_skill(ModelSkill(
         "square_gamma": "7/4 (exact, 2D Ising)",
         "honeycomb_Tc": "2 / ln(2 + sqrt(3)) = 1.5186...",
         "triangular_Tc": "4 / ln(3) = 3.6410...",
+        "diamond_Tc": "2.7044 (3D diamond, series expansion)",
     },
     defaults={"J": 1.0, "algorithm": "wolff"},
 ))
@@ -96,6 +102,8 @@ register_skill(ModelSkill(
         "mchl.lattice.square:build_square",
         "mchl.lattice.honeycomb:build_honeycomb",
         "mchl.lattice.triangular:build_triangular",
+        "mchl.lattice.diamond:build_diamond",
+        "mchl.lattice.pyrite:build_pyrite",
     ],
     algorithms=[
         "mchl.algorithms.metropolis:potts_sweep",
@@ -108,6 +116,8 @@ register_skill(ModelSkill(
     analysis=[
         "mchl.analysis.error:binning_analysis",
         "mchl.analysis.error:jackknife",
+        "mchl.analysis.fss:crossing_point",
+        "mchl.analysis.fss:power_law_fit",
     ],
     keywords=["potts", "q-state potts", "z_q symmetric", "kronecker delta"],
     benchmarks={
@@ -125,6 +135,8 @@ register_skill(ModelSkill(
         "mchl.lattice.square:build_square",
         "mchl.lattice.honeycomb:build_honeycomb",
         "mchl.lattice.triangular:build_triangular",
+        "mchl.lattice.diamond:build_diamond",
+        "mchl.lattice.pyrite:build_pyrite",
     ],
     algorithms=[
         "mchl.algorithms.metropolis:clock_sweep",
@@ -137,6 +149,8 @@ register_skill(ModelSkill(
     analysis=[
         "mchl.analysis.error:binning_analysis",
         "mchl.analysis.error:jackknife",
+        "mchl.analysis.fss:crossing_point",
+        "mchl.analysis.fss:power_law_fit",
     ],
     keywords=["clock model", "clock-model", "q-state clock", "z_q",
               "discrete xy", "discrete planar"],
@@ -156,6 +170,8 @@ register_skill(ModelSkill(
         "mchl.lattice.square:build_square",
         "mchl.lattice.honeycomb:build_honeycomb",
         "mchl.lattice.triangular:build_triangular",
+        "mchl.lattice.diamond:build_diamond",
+        "mchl.lattice.pyrite:build_pyrite",
     ],
     algorithms=[
         "mchl.algorithms.metropolis:xy_sweep",
@@ -168,6 +184,8 @@ register_skill(ModelSkill(
     analysis=[
         "mchl.analysis.error:binning_analysis",
         "mchl.analysis.error:jackknife",
+        "mchl.analysis.fss:crossing_point",
+        "mchl.analysis.fss:power_law_fit",
     ],
     keywords=["xy model", "planar rotor", "u(1)", "bkt", "berezinskii-kosterlitz-thouless",
               "vortex", "continuous spin"],
@@ -194,6 +212,8 @@ register_skill(ModelSkill(
     analysis=[
         "mchl.analysis.error:binning_analysis",
         "mchl.analysis.error:jackknife",
+        "mchl.analysis.fss:crossing_point",
+        "mchl.analysis.fss:power_law_fit",
     ],
     keywords=["o(n) loop", "loop model", "eulerian subgraph", "fully packed loop",
               "fpl", "worm algorithm", "loop fugacity"],

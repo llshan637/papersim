@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Optional
 
-from openai import OpenAI
+from physicsrag.llm import LLMClient
 
 from .base import Agent, AgentContext, AgentMessage, AgentRole
 from .roles import create_agent
@@ -162,13 +162,13 @@ class ResearchPipeline:
         hypothesis: str,
         model_name: str = "",
         lattice: str = "honeycomb",
-        client: OpenAI | None = None,
+        client: LLMClient | None = None,
         model: str = "gpt-4o",
         cross_verify_model: str | None = None,
         toolkit: AgentToolkit | None = None,
         verbose: bool = True,
     ):
-        self.client = client or OpenAI()
+        self.client = client or LLMClient()
         self.model = model
         self.cross_verify_model = cross_verify_model
         self.verbose = verbose

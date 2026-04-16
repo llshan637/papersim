@@ -29,7 +29,7 @@ class LatticeData:
         Sublattice label (0 or 1 for bipartite lattices, -1 if N/A).
     num_neighbors : (num_sites,) int32
         Actual neighbor count per site (rest of row is padding).
-    positions : (num_sites, 2) float64
+    positions : (num_sites, D) float64, D=2 or 3
         Real-space coordinates (needed for long-range distance computation).
     """
 
@@ -54,7 +54,11 @@ class LatticeData:
         assert self.edge_weight.shape == (E,), f"edge_weight shape {self.edge_weight.shape} != ({E},)"
         assert self.sublattice.shape == (N,), f"sublattice shape {self.sublattice.shape} != ({N},)"
         assert self.num_neighbors.shape == (N,), f"num_neighbors shape {self.num_neighbors.shape} != ({N},)"
-        assert self.positions.shape == (N, 2), f"positions shape {self.positions.shape} != ({N}, 2)"
+        D = self.positions.shape[1] if self.positions.ndim == 2 else 0
+        assert self.positions.ndim == 2 and D in (2, 3), (
+            f"positions shape {self.positions.shape}, expected ({N}, 2) or ({N}, 3)"
+        )
+        assert self.positions.shape[0] == N, f"positions rows {self.positions.shape[0]} != {N}"
 
         # Every site's neighbor count <= coordination
         assert np.all(self.num_neighbors <= Z)

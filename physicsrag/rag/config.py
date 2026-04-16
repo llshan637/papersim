@@ -15,8 +15,9 @@ EMBEDDING_MODEL = "text-embedding-3-small"
 EMBEDDING_DIMENSIONS = 1536
 EMBEDDING_BATCH_SIZE = 100
 
-# LLM
-LLM_MODEL = "gpt-4o"
+# LLM — any litellm-compatible model string
+# Examples: "gpt-4o", "anthropic/claude-sonnet-4-20250514", "ollama/llama3"
+LLM_MODEL = os.environ.get("LLM_MODEL", "gpt-4o")
 LLM_TEMPERATURE = 0.1
 
 # Compiler (graph → blueprint) — stronger model for physics reasoning

@@ -5,7 +5,7 @@ import sys
 import os
 from typing import Optional
 
-from openai import OpenAI
+from physicsrag.llm import LLMClient
 from dotenv import load_dotenv
 
 
@@ -43,12 +43,12 @@ class PhysicsRAGEngine:
     def __init__(self, storage_dir: str = STORAGE_DIR):
         self.store = SimpleVectorStore(storage_dir)
         self.store.load()
-        self._client: Optional[OpenAI] = None
+        self._client: Optional[LLMClient] = None
 
     @property
-    def client(self) -> OpenAI:
+    def client(self) -> LLMClient:
         if self._client is None:
-            self._client = OpenAI()
+            self._client = LLMClient()
         return self._client
 
     def extract(self, paper_text: str) -> PhysicsGraphExtraction:

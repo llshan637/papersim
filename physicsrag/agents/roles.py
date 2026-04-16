@@ -13,6 +13,8 @@ Specialist:
   cpp-tester     — C++ correctness testing
 """
 
+import os
+
 from .base import Agent, AgentRole
 
 
@@ -281,7 +283,7 @@ def create_agent(role: AgentRole, client=None, model: str | None = None) -> Agen
     return Agent(
         role=role,
         system_prompt=config["prompt"],
-        model=model or config.get("model", "gpt-4o"),
+        model=model or config.get("model", os.environ.get("LLM_MODEL", "gpt-4o")),
         can_edit_code=config["can_edit_code"],
         tools=config["tools"],
         client=client,

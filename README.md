@@ -1,4 +1,4 @@
-# MCHL-Worm
+# MCHL — Monte Carlo High-performance Library
 
 An agent-driven computational physics framework that combines a multi-agent research pipeline with a high-performance Monte Carlo simulation engine. Given a physics hypothesis, the framework retrieves literature, designs simulations, generates code, validates results against known benchmarks, and iterates until convergence — with minimal human intervention.
 
@@ -45,12 +45,27 @@ User hypothesis
 | **critic** | Adversarial physics review — symmetry, order parameters, boundary conditions | `symbol_registry`, `rag_query` |
 | **coder** | Simulation code, exact enumeration, visualization, code patching | `python_exec`, `compile_blueprint`, `generate_code` |
 | **reviewer** | Detailed balance audit, indexing errors, benchmark comparison | `code_reader`, `data_reader`, `rag_query` |
-| **verifier** | Run simulations, check convergence, compare against exact results | `run_ising`, `run_worm`, `run_clock` |
+| **verifier** | Run simulations, check convergence, finite-size scaling analysis | `run_ising`, `run_worm`, `run_clock`, `fss_analysis` |
 | **recorder** | Symbol registry, convention tracking, decision history | `symbol_registry` |
 | **cpp-transpiler** | Python to C++17 transpilation for HPC | `code_reader`, `file_write` |
 | **cpp-tester** | Bitwise reproducibility, AddressSanitizer, performance benchmarking | `code_reader`, `python_exec` |
 
-Each agent uses OpenAI function calling to invoke real tools — not simulated actions. The coder runs actual Python, the verifier executes real Monte Carlo simulations, and the researcher queries a real document vectorstore.
+Agents invoke real tools via function calling — not simulated actions. The coder runs actual Python, the verifier executes real Monte Carlo simulations, and the researcher queries a real document vectorstore.
+
+The framework is **provider-agnostic** via [litellm](https://github.com/BerriAI/litellm). Any LLM backend works:
+
+```bash
+# Use Claude
+export LLM_MODEL="anthropic/claude-sonnet-4-20250514"
+export ANTHROPIC_API_KEY="sk-ant-..."
+
+# Or OpenAI
+export LLM_MODEL="gpt-4o"
+export OPENAI_API_KEY="sk-..."
+
+# Or local Ollama
+export LLM_MODEL="ollama/llama3"
+```
 
 ### Honesty Enforcement
 
@@ -130,12 +145,21 @@ The simulation engine provides the concrete physics that the agents orchestrate.
 | O(n) loop | Worm MC (short-range) | Bond density, loop count, return time |
 | O(n) loop | Worm MC (long-range) | Bond density with power-law couplings |
 
+All models support 2D and 3D lattices interchangeably — the same Ising algorithm runs on a square lattice or a diamond lattice without code changes.
+
 ### Lattice Library
 
+**2D lattices:**
 - **Square** (coordination 4, bipartite)
 - **Triangular** (coordination 6, non-bipartite, requires even L)
 - **Honeycomb** (coordination 3, bipartite, brick-wall PBC)
-- **Long-range augmentation** — adds power-law bonds J(r) ~ 1/r^{2+sigma} to any base lattice, with Walker's alias tables for O(1) weighted sampling
+
+**3D lattices:**
+- **Diamond** (coordination 4, bipartite, 8 sites/cell — two interpenetrating FCC sublattices)
+- **Pyrite** (Pa3̄ space group, 12 sites/cell — 4 Fe at z=6 + 8 S at z=4, S₂ dimer bonds)
+
+**Augmentation:**
+- **Long-range** — adds power-law bonds J(r) ~ 1/r^{2+sigma} to any base lattice, with Walker's alias tables for O(1) weighted sampling
 
 ### Skill Registry
 
@@ -151,6 +175,27 @@ from mchl.skills import find_skill
 skill = find_skill("6-state clock model on square lattice")
 # Returns: name="clock", algorithms=["clock_sweep"],
 #          benchmarks={"square_q6_T_BKT1": "0.701", ...}
+```
+
+### Finite-Size Scaling Analysis
+
+The `fss_analysis` tool is available to agents as a function call for automated critical-point extraction:
+
+- **Crossing point** — Binder cumulant curves at different L → Tc estimate via pairwise interpolation
+- **Power-law fit** — O(L) ~ a·L^x at fixed T → critical exponent extraction
+- **Scaling collapse** — data collapse quality measure with (T - Tc)·L^{1/ν}
+- **Optimize collapse** — grid search over Tc and ν for best data collapse
+
+```python
+from mchl.analysis.fss import crossing_point, power_law_fit
+
+# Find Tc from Binder cumulant crossing
+result = crossing_point(T_arrays, binder_arrays, L_values=[8, 16, 32])
+print(f"Tc = {result['Tc']:.4f} ± {result['Tc_err']:.4f}")
+
+# Extract critical exponent
+result = power_law_fit(L_values=[8, 16, 32, 64], obs_values=chi_at_Tc)
+print(f"gamma/nu = {result['exponent']:.3f}")
 ```
 
 ### Key Technical Choices
@@ -208,10 +253,12 @@ physicsrag/                        Agent intelligence layer
 
 mchl/                              Simulation engine (Numba JIT)
   lattice/
-    base.py                          LatticeData dataclass (flat arrays for Numba)
-    honeycomb.py                     Honeycomb lattice (brick-wall, PBC)
-    square.py                        Square lattice
-    triangular.py                    Triangular lattice
+    base.py                          LatticeData dataclass (flat arrays for Numba, 2D/3D)
+    square.py                        Square lattice (2D, z=4)
+    triangular.py                    Triangular lattice (2D, z=6)
+    honeycomb.py                     Honeycomb lattice (2D, z=3, brick-wall PBC)
+    diamond.py                       Diamond lattice (3D, z=4, bipartite, 8 sites/cell)
+    pyrite.py                        Pyrite lattice (3D, Pa3̄, 12 sites/cell, Fe+S)
     long_range.py                    Long-range bond augmentation + Walker alias tables
     topology.py                      BFS connectivity, bridge detection (Numba JIT)
   algorithms/
@@ -225,9 +272,10 @@ mchl/                              Simulation engine (Numba JIT)
     spin_obs.py                      Magnetization, Binder cumulant, susceptibility, specific heat
   analysis/
     error.py                         Binning, jackknife, bootstrap, autocorrelation
+    fss.py                           Finite-size scaling: crossing, power-law, collapse
   skills.py                          Skill registry: model → components + benchmarks
 
-tests/                             405+ tests (pytest)
+tests/                             469 tests (pytest)
 scripts/                           Production simulation scripts
 ```
 
@@ -243,6 +291,7 @@ from physicsrag.agents.pipeline import ResearchPipeline
 pipeline = ResearchPipeline(
     hypothesis="2D Ising model on square lattice",
     lattice="square",
+    model="anthropic/claude-sonnet-4-20250514",  # or "gpt-4o", "ollama/llama3", etc.
 )
 
 # Optional: score hypothesis before committing compute
@@ -290,12 +339,13 @@ print(f"Bond density: {num_bonds / lat.num_edges:.4f}")
 Requires Python >= 3.10.
 
 ```bash
-pip install -e .          # core (mchl only, no LLM dependencies)
-pip install -e ".[dev]"   # with test dependencies
+pip install -e .              # core simulation engine (mchl only)
+pip install -e ".[agents]"    # + agent framework (litellm, pydantic)
+pip install -e ".[dev]"       # + test dependencies
 ```
 
 Core: NumPy (>= 1.24), Numba (>= 0.58), SciPy (>= 1.10).
-Agent layer additionally requires: openai, chromadb.
+Agent layer: litellm (>= 1.40), pydantic (>= 2.0), python-dotenv.
 
 ---
 
@@ -331,6 +381,7 @@ For interactions J(r) ~ 1/r^{2+sigma}, Walker's alias tables enable O(1) weighte
 | Model | Result | Value |
 |---|---|---|
 | Ising 2D square | T_c | 2/ln(1+sqrt(2)) = 2.2691853... |
+| Ising 3D diamond | T_c | 2.7044 (series expansion) |
 | O(n=1) honeycomb critical | x_c | 1/sqrt(2+sqrt(2-n)) |
 | FPL honeycomb | bond density | 2/3 exactly |
 | O(n=1) critical | X_loop | 5/8 |

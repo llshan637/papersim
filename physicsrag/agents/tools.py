@@ -160,6 +160,12 @@ class AgentToolkit:
         elif lattice == "triangular":
             from mchl.lattice.triangular import build_triangular
             lat = build_triangular(L)
+        elif lattice == "diamond":
+            from mchl.lattice.diamond import build_diamond
+            lat = build_diamond(L)
+        elif lattice == "pyrite":
+            from mchl.lattice.pyrite import build_pyrite
+            lat = build_pyrite(L)
         else:
             return {"error": f"Unknown lattice: {lattice}"}
 
@@ -295,6 +301,12 @@ print(json.dumps({{
         elif lattice == "triangular":
             from mchl.lattice.triangular import build_triangular
             lat = build_triangular(L)
+        elif lattice == "diamond":
+            from mchl.lattice.diamond import build_diamond
+            lat = build_diamond(L)
+        elif lattice == "pyrite":
+            from mchl.lattice.pyrite import build_pyrite
+            lat = build_pyrite(L)
         else:
             return {"error": f"Unknown lattice: {lattice}"}
 
@@ -339,6 +351,64 @@ print(json.dumps({{
             results["specific_heat"].append(float(beta**2 * lat.num_sites * np.var(E_arr)))
 
         return results
+
+    # ── FSS analysis tools ────────────────────────────────────────
+
+    def fss_analysis(
+        self,
+        method: str = "crossing",
+        L_values: list[int] = None,
+        T_arrays: list[list[float]] = None,
+        obs_arrays: list[list[float]] = None,
+        obs_errors: list[float] = None,
+        Tc: float = None,
+        nu: float = None,
+        Tc_range: list[float] = None,
+        x_obs: float = 0.0,
+    ) -> dict:
+        """Finite-size scaling analysis.
+
+        Methods:
+            crossing: Find crossing point of observable curves -> Tc estimate.
+            power_law: Fit O(L) ~ L^x at fixed T -> critical exponent.
+            collapse: Data collapse with (T-Tc)*L^{1/nu}.
+            optimize: Optimize Tc and nu for best collapse.
+        """
+        from mchl.analysis.fss import (
+            crossing_point, power_law_fit, scaling_collapse, optimize_collapse,
+        )
+
+        if method == "crossing":
+            if not all([T_arrays, obs_arrays, L_values]):
+                return {"error": "crossing requires T_arrays, obs_arrays, L_values"}
+            return crossing_point(
+                [np.array(t) for t in T_arrays],
+                [np.array(o) for o in obs_arrays],
+                L_values,
+            )
+        elif method == "power_law":
+            if not all([L_values, obs_arrays]):
+                return {"error": "power_law requires L_values and obs_arrays (single value per L)"}
+            obs_vals = [o[0] if isinstance(o, list) else o for o in obs_arrays]
+            return power_law_fit(L_values, obs_vals, obs_errors)
+        elif method == "collapse":
+            if not all([T_arrays, obs_arrays, L_values, Tc, nu]):
+                return {"error": "collapse requires T_arrays, obs_arrays, L_values, Tc, nu"}
+            return scaling_collapse(
+                [np.array(t) for t in T_arrays],
+                [np.array(o) for o in obs_arrays],
+                L_values, Tc, nu, x_obs,
+            )
+        elif method == "optimize":
+            if not all([T_arrays, obs_arrays, L_values, Tc_range]):
+                return {"error": "optimize requires T_arrays, obs_arrays, L_values, Tc_range"}
+            return optimize_collapse(
+                [np.array(t) for t in T_arrays],
+                [np.array(o) for o in obs_arrays],
+                L_values, tuple(Tc_range),
+                x_obs=x_obs,
+            )
+        return {"error": f"Unknown method: {method}. Use crossing/power_law/collapse/optimize."}
 
     # ── Web search tools ──────────────────────────────────────────
 
@@ -551,7 +621,7 @@ print(json.dumps({{
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "lattice": {"type": "string", "enum": ["square", "honeycomb", "triangular"], "description": "Lattice geometry"},
+                        "lattice": {"type": "string", "enum": ["square", "honeycomb", "triangular", "diamond", "pyrite"], "description": "Lattice geometry"},
                         "L": {"type": "integer", "description": "Linear system size (default: 16)"},
                         "T_min": {"type": "number", "description": "Minimum temperature (default: 1.5)"},
                         "T_max": {"type": "number", "description": "Maximum temperature (default: 3.0)"},
@@ -588,7 +658,7 @@ print(json.dumps({{
                 "parameters": {
                     "type": "object",
                     "properties": {
-                        "lattice": {"type": "string", "enum": ["square", "honeycomb", "triangular"], "description": "Lattice geometry"},
+                        "lattice": {"type": "string", "enum": ["square", "honeycomb", "triangular", "diamond", "pyrite"], "description": "Lattice geometry"},
                         "L": {"type": "integer", "description": "Linear system size (default: 16)"},
                         "q": {"type": "integer", "description": "Number of clock states (default: 6)"},
                         "T_min": {"type": "number", "description": "Minimum temperature (default: 0.3)"},
@@ -666,6 +736,55 @@ print(json.dumps({{
                 },
             },
         },
+        "fss_analysis": {
+            "type": "function",
+            "function": {
+                "name": "fss_analysis",
+                "description": (
+                    "Finite-size scaling analysis. Methods: "
+                    "'crossing' — find Tc from Binder cumulant crossing of different L curves; "
+                    "'power_law' — fit O(L) ~ L^x at fixed T for critical exponent; "
+                    "'collapse' — data collapse with (T-Tc)*L^{1/nu}; "
+                    "'optimize' — grid search Tc and nu for best collapse."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "method": {
+                            "type": "string",
+                            "enum": ["crossing", "power_law", "collapse", "optimize"],
+                            "description": "FSS method to use",
+                        },
+                        "L_values": {
+                            "type": "array", "items": {"type": "integer"},
+                            "description": "System sizes (e.g. [8, 16, 32, 64])",
+                        },
+                        "T_arrays": {
+                            "type": "array",
+                            "items": {"type": "array", "items": {"type": "number"}},
+                            "description": "Temperature arrays, one per system size",
+                        },
+                        "obs_arrays": {
+                            "type": "array",
+                            "items": {"type": "array", "items": {"type": "number"}},
+                            "description": "Observable arrays, one per system size (for crossing/collapse) or single value per L (for power_law)",
+                        },
+                        "obs_errors": {
+                            "type": "array", "items": {"type": "number"},
+                            "description": "Error bars for power_law fit (optional)",
+                        },
+                        "Tc": {"type": "number", "description": "Critical temperature (for collapse)"},
+                        "nu": {"type": "number", "description": "Correlation length exponent (for collapse)"},
+                        "Tc_range": {
+                            "type": "array", "items": {"type": "number"},
+                            "description": "[Tc_min, Tc_max] search range (for optimize)",
+                        },
+                        "x_obs": {"type": "number", "description": "Observable scaling dimension (default 0 for Binder cumulant)"},
+                    },
+                    "required": ["method"],
+                },
+            },
+        },
     }
 
     def get_tool_schemas(self, tool_names: list[str]) -> list[dict]:
@@ -697,6 +816,7 @@ print(json.dumps({{
         "file_write": "file_write",
         "data_reader": "data_reader",
         "symbol_registry": "symbol_registry",
+        "fss_analysis": "fss_analysis",
     }
 
     def call(self, tool_name: str, args: dict | None = None) -> Any:

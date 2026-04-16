@@ -1,1 +1,1 @@
-"""MCHL-Worm: Worm Monte Carlo for O(n) loop models."""
+"""MCHL: Monte Carlo High-performance Library for computational physics."""

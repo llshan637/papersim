@@ -1,11 +1,15 @@
-"""Simple vector store using OpenAI embeddings and numpy cosine similarity."""
+"""Simple vector store with embeddings and numpy cosine similarity.
+
+Uses litellm.embedding() for provider-agnostic embedding generation.
+Supports OpenAI, Cohere, HuggingFace, etc.
+"""
 
 import json
 import os
 from typing import List, Dict, Optional
 
 import numpy as np
-from openai import OpenAI
+import litellm
 from dotenv import load_dotenv
 
 from physicsrag.rag.config import (
@@ -19,19 +23,12 @@ load_dotenv()
 
 
 class SimpleVectorStore:
-    """In-memory vector store with OpenAI embeddings and disk persistence."""
+    """In-memory vector store with embeddings and disk persistence."""
 
     def __init__(self, storage_dir: str = STORAGE_DIR):
         self.storage_dir = storage_dir
         self.chunks: List[Dict] = []
         self.embeddings: Optional[np.ndarray] = None
-        self._client: Optional[OpenAI] = None
-
-    @property
-    def client(self) -> OpenAI:
-        if self._client is None:
-            self._client = OpenAI()
-        return self._client
 
     def build_from_chunks(self, chunks: List[Dict]):
         """Embed all chunks and store in memory."""
@@ -51,20 +48,20 @@ class SimpleVectorStore:
         print(f"Embedding matrix shape: {self.embeddings.shape}")
 
     def _embed_batch(self, texts: List[str]) -> List[List[float]]:
-        """Call OpenAI embeddings API for a batch of texts."""
-        response = self.client.embeddings.create(
+        """Embed a batch of texts via litellm."""
+        response = litellm.embedding(
             model=EMBEDDING_MODEL,
             input=texts,
         )
-        return [item.embedding for item in response.data]
+        return [item["embedding"] for item in response.data]
 
     def _embed_single(self, text: str) -> np.ndarray:
-        """Embed a single query text."""
-        response = self.client.embeddings.create(
+        """Embed a single query text via litellm."""
+        response = litellm.embedding(
             model=EMBEDDING_MODEL,
             input=[text],
         )
-        return np.array(response.data[0].embedding, dtype=np.float32)
+        return np.array(response.data[0]["embedding"], dtype=np.float32)
 
     def query(
         self,

@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Optional
 
-from openai import OpenAI
+from physicsrag.llm import LLMClient
 
 
 class AgentRole(str, Enum):
@@ -79,7 +79,7 @@ class Agent:
         temperature: float = 0.3,
         can_edit_code: bool = True,
         tools: list[str] | None = None,
-        client: OpenAI | None = None,
+        client: LLMClient | None = None,
         toolkit=None,
     ):
         self.role = role
@@ -88,7 +88,7 @@ class Agent:
         self.temperature = temperature
         self.can_edit_code = can_edit_code
         self.tools = tools or []
-        self.client = client or OpenAI()
+        self.client = client or LLMClient()
         self.toolkit = toolkit
         self.history: list[dict] = []
 

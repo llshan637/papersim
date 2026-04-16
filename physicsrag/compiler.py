@@ -7,7 +7,7 @@ Phase 2: LLM-assisted interpretation grounded in graph data.
 import re
 from typing import Optional, List, Tuple
 
-from openai import OpenAI
+from physicsrag.llm import LLMClient
 from dotenv import load_dotenv
 
 from physicsrag.extract import PhysicsGraphExtraction, EquationNode
@@ -445,11 +445,11 @@ def _llm_complete_blueprint(
     spin: SpinSpec,
     hamiltonian: Optional[EquationNode],
     critical_values: List[dict],
-    client: Optional[OpenAI] = None,
+    client: Optional[LLMClient] = None,
 ) -> _BlueprintLLMOutput:
     """Use LLM to fill the fields that need physics interpretation."""
     if client is None:
-        client = OpenAI()
+        client = LLMClient()
 
     graph_summary = serialize_graph_for_prompt(graph)
 
@@ -494,7 +494,7 @@ def _llm_complete_blueprint(
 def compile_blueprint(
     graph: PhysicsGraphExtraction,
     retrieved_context: str = "",
-    client: Optional[OpenAI] = None,
+    client: Optional[LLMClient] = None,
 ) -> SimulationBlueprint:
     """Compile a PhysicsGraphExtraction into a SimulationBlueprint.
 
@@ -504,7 +504,7 @@ def compile_blueprint(
     Args:
         graph: The source knowledge graph.
         retrieved_context: Optional reference context for validation.
-        client: Optional OpenAI client (for testing/injection).
+        client: Optional LLMClient (for testing/injection).
 
     Returns:
         A fully specified SimulationBlueprint.

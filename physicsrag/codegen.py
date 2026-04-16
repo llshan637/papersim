@@ -4,7 +4,7 @@ The LLM acts as a pure code translator — every physics decision has already
 been made in the blueprint. The prompt is built section-by-section.
 """
 
-from openai import OpenAI
+from physicsrag.llm import LLMClient
 from dotenv import load_dotenv
 
 from physicsrag.blueprint import SimulationBlueprint
@@ -135,7 +135,7 @@ Return the number of accepted moves.""")
 
 def generate_from_blueprint(
     blueprint: SimulationBlueprint,
-    client: OpenAI = None,
+    client: LLMClient = None,
 ) -> str:
     """Generate complete Python MC simulation code from a blueprint.
 
@@ -143,13 +143,13 @@ def generate_from_blueprint(
 
     Args:
         blueprint: Fully specified simulation blueprint.
-        client: Optional OpenAI client (for testing/injection).
+        client: Optional LLMClient (for testing/injection).
 
     Returns:
         Complete, runnable Python simulation code as a string.
     """
     if client is None:
-        client = OpenAI()
+        client = LLMClient()
 
     prompt = build_codegen_prompt(blueprint)
 

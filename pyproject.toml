@@ -1,7 +1,7 @@
 [project]
-name = "mchl-worm"
-version = "0.1.0"
-description = "Worm Monte Carlo for O(n) loop models on honeycomb lattice"
+name = "mchl"
+version = "0.2.0"
+description = "MCHL: Monte Carlo High-performance Library for computational physics"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",
@@ -10,9 +10,17 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+agents = [
+    "litellm>=1.40",
+    "pydantic>=2.0",
+    "python-dotenv",
+]
 dev = [
     "pytest>=7.0",
     "pytest-xdist",
+    "litellm>=1.40",
+    "pydantic>=2.0",
+    "python-dotenv",
 ]
 
 [build-system]
