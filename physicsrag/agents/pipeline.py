@@ -25,7 +25,7 @@ Integration points:
   - RETRIEVE uses real RAG vectorstore + skill registry + web search
   - PLAN uses compiler pipeline (graph → blueprint)
   - GENERATE uses template codegen (deterministic) before LLM fallback
-  - VALIDATE uses mchl to execute actual simulations
+  - VALIDATE uses papersim to execute actual simulations
 """
 
 from __future__ import annotations
@@ -146,7 +146,7 @@ Guidelines:
 class ResearchPipeline:
     """5-stage computational physics research pipeline.
 
-    Integrates: RAG → Skill Registry → Compiler → Template Codegen → mchl Simulation.
+    Integrates: RAG → Skill Registry → Compiler → Template Codegen → papersim Simulation.
 
     Agents use OpenAI function calling to invoke real tools. Gate decisions
     use structured JSON output. The VALIDATE→ITERATE loop automatically
@@ -613,7 +613,7 @@ class ResearchPipeline:
                 code_msg = coder.run(
                     f"Write a complete Monte Carlo simulation for: {self.context.hypothesis}\n"
                     f"Lattice: {self.context.lattice}\n"
-                    f"Use mchl library components where possible.\n"
+                    f"Use papersim library components where possible.\n"
                     f"Output a complete, runnable Python script.",
                     self.context,
                 )
@@ -664,7 +664,7 @@ class ResearchPipeline:
     def stage_validate(self) -> StageResult:
         """Run simulation + verify results against benchmarks.
 
-        Uses mchl to execute real simulations. The verifier agent
+        Uses papersim to execute real simulations. The verifier agent
         compares results to known exact values and produces a
         PASS/FAIL diagnosis.
         """
@@ -677,7 +677,7 @@ class ResearchPipeline:
         skill_name = self.context.skill_match.get("name", "") if self.context.skill_match else ""
 
         if skill_name == "ising":
-            self._log("  [mchl] Running Ising simulation...")
+            self._log("  [papersim] Running Ising simulation...")
             sim_results = self.toolkit.call("run_ising", {
                 "lattice": self.context.lattice,
                 "L": 16,
@@ -685,7 +685,7 @@ class ResearchPipeline:
                 "n_measure": 2000,
             })
         elif skill_name == "clock":
-            self._log("  [mchl] Running clock model simulation...")
+            self._log("  [papersim] Running clock model simulation...")
             sim_results = self.toolkit.call("run_clock", {
                 "lattice": self.context.lattice,
                 "L": 16,
@@ -693,7 +693,7 @@ class ResearchPipeline:
                 "n_measure": 3000,
             })
         elif skill_name == "loop_model":
-            self._log("  [mchl] Running worm simulation...")
+            self._log("  [papersim] Running worm simulation...")
             sim_results = self.toolkit.call("run_worm", {
                 "L": 12,
                 "n_therm": 2000,
@@ -703,10 +703,10 @@ class ResearchPipeline:
         if isinstance(sim_results, dict) and "error" not in sim_results:
             self.context.simulation_results = sim_results
             artifacts["simulation_ran"] = True
-            self._log(f"  [mchl] Complete: {list(sim_results.keys())}")
+            self._log(f"  [papersim] Complete: {list(sim_results.keys())}")
         else:
             artifacts["simulation_ran"] = False
-            self._log(f"  [mchl] No simulation available for '{skill_name}'")
+            self._log(f"  [papersim] No simulation available for '{skill_name}'")
 
         # ── Verifier checks results ──
         verifier = self._agent(AgentRole.VERIFIER)

@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from mchl.lattice.pyrite import build_pyrite
+from papersim.lattice.pyrite import build_pyrite
 
 
 class TestBuildPyrite:

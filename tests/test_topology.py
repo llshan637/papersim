@@ -2,8 +2,8 @@
 
 import numpy as np
 import pytest
-from mchl.lattice.honeycomb import build_honeycomb
-from mchl.lattice.topology import (
+from papersim.lattice.honeycomb import build_honeycomb
+from papersim.lattice.topology import (
     bfs_connected,
     is_bridge,
     count_components,

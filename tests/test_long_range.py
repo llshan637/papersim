@@ -2,15 +2,15 @@
 
 import numpy as np
 import pytest
-from mchl.lattice.honeycomb import build_honeycomb
-from mchl.lattice.long_range import build_long_range_lattice, build_alias_tables
-from mchl.lattice.topology import count_components
-from mchl.simulation.state import init_state, compute_degree, is_eulerian
-from mchl.algorithms.long_range_worm import (
+from papersim.lattice.honeycomb import build_honeycomb
+from papersim.lattice.long_range import build_long_range_lattice, build_alias_tables
+from papersim.lattice.topology import count_components
+from papersim.simulation.state import init_state, compute_degree, is_eulerian
+from papersim.algorithms.long_range_worm import (
     lr_worm_sweep_until_eulerian,
     lr_run_sampling,
 )
-from mchl.algorithms.simple_worm import seed_rng
+from papersim.algorithms.simple_worm import seed_rng
 
 
 def _make_workspace(lat):

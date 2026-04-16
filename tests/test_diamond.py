@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from mchl.lattice.diamond import build_diamond
+from papersim.lattice.diamond import build_diamond
 
 
 class TestBuildDiamond:

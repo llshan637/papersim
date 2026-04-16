@@ -19,6 +19,16 @@ output_dir/
 *.png
 *.npz
 
+# Papers and reference material
+ref-codes/
+docs/
+docs_parsed/
+storage/
+*.pdf
+
+# Unpublished research
+papersim/algorithms/long_range_worm.py
+
 # IDE
 .idea/
 .vscode/

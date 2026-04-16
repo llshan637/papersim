@@ -77,9 +77,9 @@ Your capabilities:
 
 1. SIMULATION CODE
    - Write Monte Carlo simulation kernels (Numba @njit for hot loops)
-   - Use mchl library components: lattice builders, algorithms, observables
+   - Use papersim library components: lattice builders, algorithms, observables
    - Pre-allocate all arrays, no allocation in inner loops
-   - SplitMix64 RNG via mchl.algorithms
+   - SplitMix64 RNG via papersim.algorithms
 
 2. EXACT ENUMERATION
    - Build small lattice instances (L=2,4) and compute exact results

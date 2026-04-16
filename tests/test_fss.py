@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from mchl.analysis.fss import crossing_point, power_law_fit, scaling_collapse, optimize_collapse
+from papersim.analysis.fss import crossing_point, power_law_fit, scaling_collapse, optimize_collapse
 
 
 class TestCrossingPoint:

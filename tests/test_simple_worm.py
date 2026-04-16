@@ -2,10 +2,10 @@
 
 import numpy as np
 import pytest
-from mchl.lattice.honeycomb import build_honeycomb
-from mchl.lattice.topology import count_components
-from mchl.simulation.state import init_state, compute_degree, is_eulerian
-from mchl.algorithms.simple_worm import (
+from papersim.lattice.honeycomb import build_honeycomb
+from papersim.lattice.topology import count_components
+from papersim.simulation.state import init_state, compute_degree, is_eulerian
+from papersim.algorithms.simple_worm import (
     seed_rng,
     worm_step,
     worm_sweep_until_eulerian,

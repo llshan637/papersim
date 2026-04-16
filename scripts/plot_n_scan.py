@@ -20,11 +20,11 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from mchl.lattice.honeycomb import build_honeycomb
-from mchl.lattice.long_range import build_long_range_lattice, build_alias_tables
-from mchl.simulation.state import init_state
-from mchl.algorithms.simple_worm import seed_rng, run_worm_sampling
-from mchl.algorithms.long_range_worm import lr_run_sampling
+from papersim.lattice.honeycomb import build_honeycomb
+from papersim.lattice.long_range import build_long_range_lattice, build_alias_tables
+from papersim.simulation.state import init_state
+from papersim.algorithms.simple_worm import seed_rng, run_worm_sampling
+from papersim.algorithms.long_range_worm import lr_run_sampling
 
 THERMALIZE = 2_000
 NUM_SAMPLES = 10_000

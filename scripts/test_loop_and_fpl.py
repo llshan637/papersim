@@ -15,10 +15,10 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from mchl.lattice.honeycomb import build_honeycomb
-from mchl.lattice.topology import count_components, component_sizes
-from mchl.simulation.state import init_state, compute_degree
-from mchl.algorithms.simple_worm import seed_rng, worm_sweep_with_stats
+from papersim.lattice.honeycomb import build_honeycomb
+from papersim.lattice.topology import count_components, component_sizes
+from papersim.simulation.state import init_state, compute_degree
+from papersim.algorithms.simple_worm import seed_rng, worm_sweep_with_stats
 
 # ── Global constants ──────────────────────────────────────────────────
 L = 10

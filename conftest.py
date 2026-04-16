@@ -1,1 +1,1 @@
-"""Shared pytest fixtures for MCHL-Worm tests."""
+"""Shared pytest fixtures for PaperSim tests."""

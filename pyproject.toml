@@ -1,7 +1,7 @@
 [project]
-name = "mchl"
+name = "papersim"
 version = "0.2.0"
-description = "MCHL: Monte Carlo High-performance Library for computational physics"
+description = "PaperSim for computational physics"
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",

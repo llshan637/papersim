@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from mchl.lattice.honeycomb import build_honeycomb
+from papersim.lattice.honeycomb import build_honeycomb
 
 
 class TestBuildHoneycomb:

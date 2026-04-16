@@ -226,7 +226,7 @@ class TestAgentToolkit(unittest.TestCase):
 
     def test_get_tool_schemas_with_alias(self):
         toolkit = AgentToolkit()
-        schemas = toolkit.get_tool_schemas(["mchl"])
+        schemas = toolkit.get_tool_schemas(["papersim"])
         self.assertEqual(len(schemas), 1)
         self.assertEqual(schemas[0]["function"]["name"], "find_skill")
 

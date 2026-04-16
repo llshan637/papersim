@@ -11,7 +11,7 @@ Integration:
   RETRIEVE uses RAG vectorstore + skill registry + web search
   PLAN uses compiler pipeline (graph → blueprint) + critic review
   GENERATE uses template codegen → compiler → LLM fallback
-  VALIDATE uses mchl to execute real simulations + verifier agent
+  VALIDATE uses papersim to execute real simulations + verifier agent
   ITERATE patches code based on validation failure diagnosis
 
 Validation loop:

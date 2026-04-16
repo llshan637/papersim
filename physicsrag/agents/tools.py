@@ -1,12 +1,12 @@
 """Agent tool implementations — the bridge between agents and real systems.
 
-Each tool name in ROLE_CONFIGS (e.g., "rag_query", "python_exec", "mchl")
+Each tool name in ROLE_CONFIGS (e.g., "rag_query", "python_exec", "papersim")
 maps to a real callable here. When an agent needs to invoke a tool,
-the toolkit dispatches to the actual RAG vectorstore, compiler, mchl
+the toolkit dispatches to the actual RAG vectorstore, compiler, papersim
 simulation engine, or Python subprocess.
 
 This is the integration layer that connects:
-  RAG (document retrieval) ←→ Agents ←→ Compiler/Blueprint ←→ mchl (simulation)
+  RAG (document retrieval) ←→ Agents ←→ Compiler/Blueprint ←→ papersim (simulation)
 """
 
 import io
@@ -81,13 +81,13 @@ class AgentToolkit:
     @property
     def skill_registry(self):
         if self._skill_registry is None:
-            from mchl.skills import SKILL_REGISTRY
+            from papersim.skills import SKILL_REGISTRY
             self._skill_registry = SKILL_REGISTRY
         return self._skill_registry
 
     def find_skill(self, description: str) -> dict | None:
         """Look up the best-matching simulation skill for a description."""
-        from mchl.skills import find_skill
+        from papersim.skills import find_skill
         skill = find_skill(description)
         if skill is None:
             return None
@@ -130,7 +130,7 @@ class AgentToolkit:
         finally:
             os.unlink(script_path)
 
-    # ── mchl simulation tools ────────────────────────────────────
+    # ── papersim simulation tools ────────────────────────────────────
 
     def run_ising(
         self, lattice: str = "square", L: int = 16,
@@ -142,29 +142,29 @@ class AgentToolkit:
 
         Returns dict with keys: T_vals, magnetization, binder, susceptibility, energy.
         """
-        from mchl.algorithms.metropolis import seed_rng, ising_energy
-        from mchl.algorithms.wolff import wolff_step, run_wolff_steps
-        from mchl.algorithms.metropolis import run_ising_sweeps
-        from mchl.observables.spin_obs import (
+        from papersim.algorithms.metropolis import seed_rng, ising_energy
+        from papersim.algorithms.wolff import wolff_step, run_wolff_steps
+        from papersim.algorithms.metropolis import run_ising_sweeps
+        from papersim.observables.spin_obs import (
             ising_magnetization_density, binder_cumulant,
             susceptibility, specific_heat,
         )
 
         # Build lattice
         if lattice == "square":
-            from mchl.lattice.square import build_square
+            from papersim.lattice.square import build_square
             lat = build_square(L)
         elif lattice == "honeycomb":
-            from mchl.lattice.honeycomb import build_honeycomb
+            from papersim.lattice.honeycomb import build_honeycomb
             lat = build_honeycomb(L)
         elif lattice == "triangular":
-            from mchl.lattice.triangular import build_triangular
+            from papersim.lattice.triangular import build_triangular
             lat = build_triangular(L)
         elif lattice == "diamond":
-            from mchl.lattice.diamond import build_diamond
+            from papersim.lattice.diamond import build_diamond
             lat = build_diamond(L)
         elif lattice == "pyrite":
-            from mchl.lattice.pyrite import build_pyrite
+            from papersim.lattice.pyrite import build_pyrite
             lat = build_pyrite(L)
         else:
             return {"error": f"Unknown lattice: {lattice}"}
@@ -210,7 +210,7 @@ class AgentToolkit:
                 m_samples, E_samples, m2_samples, m4_samples = [], [], [], []
                 for _ in range(n_measure):
                     rng = np.uint64(rng)
-                    from mchl.algorithms.metropolis import ising_sweep
+                    from papersim.algorithms.metropolis import ising_sweep
                     spins, rng, _ = ising_sweep(
                         spins, beta, 1.0, lat.neighbors, lat.num_neighbors, rng,
                     )
@@ -241,10 +241,10 @@ class AgentToolkit:
 import sys
 sys.path.insert(0, '{self.project_root}')
 import numpy as np
-from mchl.lattice.honeycomb import build_honeycomb
-from mchl.algorithms.simple_worm import worm_sweep_until_eulerian, seed_rng
-from mchl.simulation.state import init_state
-from mchl.lattice.topology import count_components
+from papersim.lattice.honeycomb import build_honeycomb
+from papersim.algorithms.simple_worm import worm_sweep_until_eulerian, seed_rng
+from papersim.simulation.state import init_state
+from papersim.lattice.topology import count_components
 
 lat = build_honeycomb({L})
 ec, deg, du, dv, nb = init_state(lat.num_sites, lat.num_edges)
@@ -289,23 +289,23 @@ print(json.dumps({{
         n_therm: int = 1000, n_measure: int = 3000,
     ) -> dict:
         """Run a q-state clock model simulation and return observables."""
-        from mchl.algorithms.metropolis import seed_rng, clock_sweep, clock_energy, clock_magnetization
-        from mchl.observables.spin_obs import binder_cumulant
+        from papersim.algorithms.metropolis import seed_rng, clock_sweep, clock_energy, clock_magnetization
+        from papersim.observables.spin_obs import binder_cumulant
 
         if lattice == "square":
-            from mchl.lattice.square import build_square
+            from papersim.lattice.square import build_square
             lat = build_square(L)
         elif lattice == "honeycomb":
-            from mchl.lattice.honeycomb import build_honeycomb
+            from papersim.lattice.honeycomb import build_honeycomb
             lat = build_honeycomb(L)
         elif lattice == "triangular":
-            from mchl.lattice.triangular import build_triangular
+            from papersim.lattice.triangular import build_triangular
             lat = build_triangular(L)
         elif lattice == "diamond":
-            from mchl.lattice.diamond import build_diamond
+            from papersim.lattice.diamond import build_diamond
             lat = build_diamond(L)
         elif lattice == "pyrite":
-            from mchl.lattice.pyrite import build_pyrite
+            from papersim.lattice.pyrite import build_pyrite
             lat = build_pyrite(L)
         else:
             return {"error": f"Unknown lattice: {lattice}"}
@@ -374,7 +374,7 @@ print(json.dumps({{
             collapse: Data collapse with (T-Tc)*L^{1/nu}.
             optimize: Optimize Tc and nu for best collapse.
         """
-        from mchl.analysis.fss import (
+        from papersim.analysis.fss import (
             crossing_point, power_law_fit, scaling_collapse, optimize_collapse,
         )
 
@@ -811,7 +811,7 @@ print(json.dumps({{
         "run_ising": "run_ising",
         "run_worm": "run_worm",
         "run_clock": "run_clock",
-        "mchl": "find_skill",  # alias
+        "papersim": "find_skill",  # alias
         "code_reader": "code_reader",
         "file_write": "file_write",
         "data_reader": "data_reader",
